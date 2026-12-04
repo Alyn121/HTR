@@ -1,0 +1,760 @@
+% =====================================================================
+\chapter{KẾT QUẢ THỰC NGHIỆM VÀ THẢO LUẬN}
+\label{chap:results}
+% =====================================================================
+
+Chương này trình bày kết quả theo đúng trình tự nghiên cứu. Với mỗi giai đoạn, kết quả ban đầu khi dùng mô hình theo cách thông thường được nêu trước, sau đó là kết quả của các phương pháp khóa luận áp dụng. Mục~\ref{sec:r-rq1}--\ref{sec:r-rq4} thuộc giai đoạn 1 trên bộ dữ liệu công khai. Giai đoạn 2 trên phiếu bài giải gồm: các phiên bản pipeline, tinh chỉnh LoRA và phương pháp đề xuất (Mục~\ref{sec:r-gd2}--\ref{sec:r-v8}); hai thử nghiệm cải tiến phương pháp và kết quả của cấu hình cuối (Mục~\ref{sec:r-vis}--\ref{sec:r-final}); các thử nghiệm mở rộng về xử lý nét gạch (Mục~\ref{sec:r-ext}); đối chiếu với các mô hình OCR mã nguồn mở và phân loại lỗi (Mục~\ref{sec:r-bench}--\ref{sec:r-errtype}). Mục~\ref{sec:r-rq5}--\ref{sec:r-thaoluan} trình bày quy trình đánh giá và thảo luận. Mọi CER là CER mức kho~\eqref{eq:cer-corpus}, tính bằng phần trăm.
+
+% ---------------------------------------------------------------------
+\section{Giai đoạn 1: kết quả ban đầu trên bộ dữ liệu công khai}
+\label{sec:r-rq1}
+% ---------------------------------------------------------------------
+
+\paragraph{Kết quả ban đầu (E1).} Lần đo đầu tiên dùng cách làm thông thường: gửi nguyên trang với một câu lệnh chung cho mọi ảnh, trên 143 ảnh của tập \texttt{val}. Cả bốn mô hình có CER từ 33,5\% đến 37,3\% (Bảng~\ref{tab:r-e1}), tức khoảng một phần ba số ký tự bị đọc sai. Hai mô hình bản đầy đủ đắt hơn 4--6 lần nhưng không chính xác hơn bản Flash-Lite, nên các lần đo sau chỉ giữ hai mô hình Flash-Lite và bổ sung mô hình mở \model{gemma-4-31b-it}.
+
+\begin{table}[htbp]
+\centering
+\caption{Kết quả ban đầu: một câu lệnh chung, 143 ảnh \texttt{val}}
+\label{tab:r-e1}
+\small
+\begin{tabular}{|l|c|}
+\hline
+\textbf{Mô hình} & \textbf{CER (\%)}\\ \hline
+Gemini 3.5 Flash-Lite & 33,54\\ \hline
+Gemini 3.6 Flash & 36,25\\ \hline
+Gemini 3.5 Flash & 36,62\\ \hline
+Gemini 3.1 Flash-Lite & 37,25\\ \hline
+\end{tabular}
+\end{table}
+
+\paragraph{Áp dụng: câu lệnh theo thể loại và đánh giá trên tập chung (E2).} Phân tích lỗi của E1 cho thấy một câu lệnh chung không phù hợp với mọi loại nội dung: thơ cần giữ ngắt dòng, văn bản hành chính có số hiệu và ngày tháng, bài toán có ký hiệu. Khóa luận vì vậy phân loại ảnh thành tám thể loại và dùng một câu lệnh riêng cho từng thể loại, đồng thời chỉ so sánh các mô hình trên cùng tập ảnh mà cả ba đều xử lý thành công (Mục~\ref{sec:m-hethong}). Trên 3.048 ảnh chung, CER giảm xuống 19,93--23,78\% (Bảng~\ref{tab:r-e2}, Hình~\ref{fig:r-e2}), tức mô hình tốt nhất đọc đúng khoảng 80\% ký tự. Hai lần đo dùng hai tập ảnh khác nhau, nên chưa tách được phần giảm do câu lệnh khỏi phần do khác tập ảnh; dù vậy, trên cùng tập \texttt{train}, lần đo trước khi giới hạn tập chung cho kết quả gần như trùng (20,37\% với 3.1).
+
+\begin{table}[htbp]
+\centering
+\caption{Ba mô hình với câu lệnh theo thể loại trên 3.048 ảnh chung, đọc nguyên trang}
+\label{tab:r-e2}
+\small
+\begin{tabularx}{\textwidth}{|X|c|c|c|c|c|c|}
+\hline
+\textbf{Mô hình} & \textbf{CER} & \textbf{WER} & \textbf{1--NED} & \textbf{p50 (s)} & \textbf{\$/1.000 ảnh} & \textbf{Ca hỏng nặng}\\ \hline
+Gemini 3.1 Flash-Lite & \textbf{19,93} & \textbf{26,49} & \textbf{82,17} & 4,53 & 0,25 & \textbf{95}\\ \hline
+Gemini 3.5 Flash-Lite & 21,18 & 27,30 & 80,63 & \textbf{2,60} & \textbf{0,21} & 200\\ \hline
+Gemma 4 31B & 23,78 & 31,15 & 79,24 & 96,68 & 2,93 & 152\\ \hline
+\multicolumn{7}{|l|}{\footnotesize Ca hỏng nặng: số ảnh bị ảo giác hoặc cắt cụt.}\\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{r_e2_overview.pdf}
+\caption{CER, chi phí và độ trễ của ba mô hình trên 3.048 ảnh chung}
+\label{fig:r-e2}
+\end{figure}
+
+\model{gemini-3.1-flash-lite} chính xác nhất ở cả CER, WER và 1--NED, đồng thời có ít ca hỏng nặng nhất (95 ảnh so với 200 và 152). Khoảng cách giữa các mô hình chủ yếu đến từ một số ít ảnh ``sập'', còn ở ảnh rõ cả ba đều có CER dưới 1\%. Theo thể loại (Bảng~\ref{tab:r-theloai}), 3.1 dẫn đầu ở 6/8 thể loại; nội dung có ký hiệu (toán -- khoa học, hành chính) khó hơn văn xuôi và thơ.
+
+\begin{table}[htbp]
+\centering
+\caption{CER theo thể loại nội dung (3.048 ảnh)}
+\label{tab:r-theloai}
+\small
+\begin{tabular}{|l|r|c|c|c|}
+\hline
+\textbf{Thể loại} & \textbf{n} & \textbf{3.1-flash-lite} & \textbf{3.5-flash-lite} & \textbf{gemma-4-31b}\\ \hline
+Thơ -- văn vần & 983 & 18,20 & \textbf{17,38} & 19,98\\ \hline
+Toán -- khoa học & 847 & \textbf{23,09} & 27,84 & 29,67\\ \hline
+Bài văn & 715 & \textbf{17,63} & 17,75 & 20,07\\ \hline
+Hành chính & 395 & \textbf{21,84} & 23,12 & 27,19\\ \hline
+Bốn thể loại nhỏ$^{*}$ & 108 & \textbf{3/4} & 0/4 & 1/4\\ \hline
+\multicolumn{5}{|l|}{\footnotesize $^{*}$Số thể loại mô hình dẫn đầu trong: luyện chữ, ghi chú, tiếng Anh, văn bản chung.}\\ \hline
+\end{tabular}
+\end{table}
+
+\paragraph{Trả lời RQ1.} Với câu lệnh theo thể loại, các mô hình ngôn ngữ lớn đa phương thức đọc đúng 76--80\% ký tự trên trang viết tay tiếng Việt lấy ngẫu nhiên mà không cần huấn luyện thêm, thấp hơn nhiều so với lần đo ban đầu trên tập \texttt{val} (hai lần đo dùng hai tập ảnh khác nhau). \model{gemini-3.1-flash-lite} là lựa chọn chính xác nhất, \model{gemini-3.5-flash-lite} nhanh và rẻ nhất.
+
+% ---------------------------------------------------------------------
+\section{RQ2: tỉ trọng lỗi dấu thanh}
+\label{sec:r-rq2}
+% ---------------------------------------------------------------------
+
+Lỗi do dấu (DES~\eqref{eq:des}) chỉ chiếm 6,9--7,8\% tổng lỗi khi đọc nguyên trang và 10,2--15,0\% khi ghép đa tỉ lệ (Hình~\ref{fig:r-des}). Ở mọi mô hình và mọi cấu hình, $\CER_{\text{nd}} < \CER$, nên chiều của H1 đúng; tuy nhiên phần lớn lỗi là đọc sai mặt chữ và thêm/bớt đoạn. \textbf{H1 được chấp nhận một phần.} Về thực tiễn, muốn giảm lỗi cần cải thiện khả năng đọc nét chữ; một bộ khôi phục dấu riêng chỉ xử lý được phần nhỏ của tổng lỗi.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\textwidth]{r_des.pdf}
+\caption{Tỉ trọng lỗi do dấu theo mô hình và chiến lược đầu vào}
+\label{fig:r-des}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{RQ3: chiến lược đưa ảnh vào mô hình}
+\label{sec:r-rq3}
+% ---------------------------------------------------------------------
+
+\paragraph{Cắt dòng (E3).} Khóa luận thử tái hiện kiến trúc phát hiện -- nhận dạng dòng bằng chính VLM. Bước phát hiện dòng không đủ tin cậy trên ảnh $448\times448$: 63/93 trang (68\%) phải quay về đọc nguyên trang. Trên 91 trang chạy được với \model{gemini-3.5-flash-lite}, CER gần như không đổi (21,90\% $\to$ 22,57\%) trong khi chi phí tăng 2,4 lần (Bảng~\ref{tab:r-chunk}). \textbf{H3 được ủng hộ}, và hướng này được dừng sớm để tập trung vào chiến lược hiệu quả hơn.
+
+\begin{table}[htbp]
+\centering
+\caption{So sánh các chiến lược đưa ảnh vào mô hình trên cùng ảnh}
+\label{tab:r-chunk}
+\small
+\begin{tabularx}{\textwidth}{|X|c|c|c|}
+\hline
+\textbf{Chiến lược, mô hình} & \textbf{n} & \textbf{CER nguyên trang} & \textbf{CER chiến lược mới}\\ \hline
+Cắt dòng, Gemini 3.5 Flash-Lite & 91 & \textbf{21,90} & 22,57\\ \hline
+Ghép đa tỉ lệ, Gemini 3.1 Flash-Lite & 90 & 17,07 & \textbf{14,20}\\ \hline
+Ghép đa tỉ lệ, Gemma 4 31B & 170 & 15,41 & \textbf{14,83}\\ \hline
+Ghép đa tỉ lệ, Gemini 3.5 Flash-Lite & 103 & \textbf{10,16} & 11,00\\ \hline
+\end{tabularx}
+\end{table}
+\label{tab:r-pair}
+
+\paragraph{Ghép đa tỉ lệ (E4).} Chiến lược này gửi ảnh toàn trang cùng hai dải phóng to trong một yêu cầu. Trên tập 3.000 ảnh chọn lọc, CER đạt 12,40\% với 3.1, 13,63\% với Gemma và 15,34\% với 3.5 (Bảng~\ref{tab:r-tiling}). Trên tập này chỉ 1,3--2,2\% ảnh bị ảo giác hoặc cắt cụt, so với 3,1--6,6\% khi đọc nguyên trang trên 3.048 ảnh ngẫu nhiên (hai tập ảnh khác nhau, xem đoạn dưới). So trên cùng ảnh, ghép đa tỉ lệ giảm CER ở hai trong ba mô hình, rõ nhất với 3.1 (17,07\% $\to$ 14,20\%). Cái giá là chi phí cao hơn khoảng 6--7 lần do gửi ba ảnh và dùng mức suy luận cao.
+
+Hai so sánh trên có nhiễu biến cần nêu rõ. Thứ nhất, lượt ghép đa tỉ lệ dùng \texttt{thinking\_level: high}, còn lượt đọc nguyên trang của hai mô hình Gemini dùng \texttt{low}; chênh lệch CER trên cùng ảnh (Bảng~\ref{tab:r-chunk}) vì vậy gộp tác dụng của cách gửi ảnh và của mức suy luận. Thứ hai, tỉ lệ ca hỏng nặng của đọc nguyên trang (3,1--6,6\%) đo trên 3.048 ảnh ngẫu nhiên, gồm cả ảnh mờ và ảnh có công thức, còn của ghép đa tỉ lệ (1,3--2,2\%) đo trên tập 3.000 ảnh chọn lọc đã loại hai loại ảnh này; hai con số không so trực tiếp được với nhau. \textbf{H2 được ủng hộ một phần}, cho tổ hợp ghép đa tỉ lệ cùng mức suy luận cao: CER trên cùng ảnh giảm ở hai trong ba mô hình, còn mức giảm số ca hỏng nặng chưa tách được khỏi khác biệt giữa hai tập ảnh.
+
+\begin{table}[htbp]
+\centering
+\caption{Ghép đa tỉ lệ trên tập 3.000 ảnh chọn lọc}
+\label{tab:r-tiling}
+\small
+\begin{tabularx}{\textwidth}{|X|r|c|c|c|c|}
+\hline
+\textbf{Mô hình} & \textbf{n} & \textbf{CER} & \textbf{$\CER_{\text{nd}}$} & \textbf{WER} & \textbf{Ca hỏng nặng (\%)}\\ \hline
+Gemini 3.1 Flash-Lite & 1.356 & \textbf{12,40} & \textbf{10,93} & \textbf{17,88} & \textbf{1,3}\\ \hline
+Gemma 4 31B & 2.428 & 13,63 & 11,58 & 20,84 & 1,4\\ \hline
+Gemini 3.5 Flash-Lite & 1.526 & 15,34 & 13,79 & 20,91 & 2,2\\ \hline
+\multicolumn{6}{|l|}{\footnotesize Trên 551 ảnh cả ba mô hình đều có: 3.1: 14,64 $<$ Gemma: 15,21 $<$ 3.5: 16,99.}\\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{r_strategies.pdf}
+\caption{So sánh các chiến lược đưa ảnh vào mô hình: (a) nguyên trang và ghép đa tỉ lệ trên cùng ảnh; (b) cắt dòng; (c) tần suất ca hỏng nặng (nguyên trang đo trên 3.048 ảnh ngẫu nhiên, ghép đa tỉ lệ trên 3.000 ảnh chọn lọc)}
+\label{fig:r-strategies}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{RQ4: ảnh hưởng của chất lượng ảnh và độ dài}
+\label{sec:r-rq4}
+% ---------------------------------------------------------------------
+
+\begin{table}[htbp]
+\centering
+\caption{CER theo điều kiện ảnh và độ dài văn bản (3.048 ảnh, chia nhóm theo phân vị)}
+\label{tab:r-quality}
+\small
+\begin{tabular}{|l|l|c|c|c|}
+\hline
+\textbf{Chiều} & \textbf{Nhóm (n)} & \textbf{3.1-flash-lite} & \textbf{3.5-flash-lite} & \textbf{gemma-4-31b}\\ \hline
+\multirow{3}{*}{Độ nét} & Cao (1.016) & 17,55 & 17,60 & 20,27\\
+ & Vừa (1.015) & 20,33 & 21,75 & 24,30\\
+ & Mờ (1.017) & 23,24 & 26,20 & 28,74\\ \hline
+\multirow{3}{*}{Độ sáng} & Cao (1.016) & 18,47 & 19,69 & 22,36\\
+ & Vừa (1.015) & 19,73 & 20,70 & 22,34\\
+ & Thấp (1.017) & 21,87 & 23,51 & 27,13\\ \hline
+\multirow{3}{*}{Độ dài} & 30--80 ký tự (112) & 33,52 & 39,90 & 30,78\\
+ & 80--200 ký tự (397) & 21,81 & 21,90 & 24,88\\
+ & $\geq$200 ký tự (2.537) & 19,82 & 21,09 & 23,72\\ \hline
+\end{tabular}
+\end{table}
+
+Độ nét là yếu tố ảnh hưởng mạnh và nhất quán nhất: từ ảnh nét sang ảnh mờ, CER tăng 1,32 lần (3.1), 1,49 lần (3.5) và 1,42 lần (Gemma) (Bảng~\ref{tab:r-quality}); ảnh tối cũng làm CER tăng. Ngược với dự đoán, CER \emph{giảm} khi văn bản dài hơn, vì ở văn bản ngắn vài ký tự thừa đã chiếm tỉ lệ lớn. Phần độ nét của H4 được chấp nhận; phần số dòng không được ủng hộ khi đo gián tiếp qua độ dài. Hệ quả thực tiễn là nên chụp ảnh đủ nét trước khi đưa vào mô hình.
+
+% ---------------------------------------------------------------------
+\section{Giai đoạn 2: kết quả trên phiếu bài giải}
+\label{sec:r-gd2}
+% ---------------------------------------------------------------------
+
+\paragraph{Kết quả ban đầu và các phiên bản pipeline.} Áp dụng kinh nghiệm của giai đoạn 1 (câu lệnh riêng cho từng loại phiếu, ghép đa tỉ lệ), phiên bản đầu tiên v1 đạt CER toàn trang 9,01\% với \model{gemini-3.1-flash-lite} trên 721 trang (nhãn GT v2). Qua các phiên bản tiếp theo, CER giảm dần xuống 7,75\% ở v6 (Bảng~\ref{tab:r-gtv2}, Hình~\ref{fig:r-gd2}), tức mô hình đọc đúng khoảng 92\% ký tự của phiếu. v6 tốt hơn v5 có ý nghĩa thống kê ($-0{,}66$ điểm, KTC95\% $[-1{,}29;\ -0{,}10]$). Bên cạnh CER, các phiên bản sửa phần lớn lỗi cấu trúc: đọc theo ô ở v5 giảm số ô thiếu/thừa/sai số câu từ 26/18/14 xuống 2/2/10, và ký hiệu \texttt{[BLANK]} ở v6 loại bỏ hoàn toàn hiện tượng mô hình tự viết nội dung vào ô trống.
+
+\begin{table}[htbp]
+\centering
+\caption{Các phiên bản pipeline trên 721 trang (GT v2; trang lỗi tính là rỗng)}
+\label{tab:r-gtv2}
+\small
+\begin{tabularx}{\textwidth}{|X|c|c|}
+\hline
+\textbf{Phiên bản (mô hình)} & \textbf{CER toàn trang} & \textbf{CER theo nghĩa}\\ \hline
+v1, chưa hậu xử lý (3.1) & 9,01 & 4,87\\ \hline
+v1 + hậu xử lý (3.1) & 8,15 & 4,86\\ \hline
+v5, đọc theo ô (3.1) & 8,42 & 5,06\\ \hline
+v5 + chặn ô trống + đồng thuận (3.1) & 7,80 & \textbf{4,27}\\ \hline
+\textbf{v6, câu lệnh trung thành với ảnh (3.1)} & \textbf{7,75} & 4,53\\ \hline
+v6 (3.5) & 9,98 & 6,47\\ \hline
+\end{tabularx}
+\end{table}
+\label{tab:r-v1v4}\label{tab:r-boot-v6}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{r_gd2_versions.pdf}
+\caption{CER của các phiên bản pipeline trên 721 trang phiếu bài giải}
+\label{fig:r-gd2}
+\end{figure}
+
+\paragraph{Phân tích lỗi.}\label{sec:r-triage} Phân tích 14.112 ký tự lỗi của nhánh v5 + chặn ô trống + đồng thuận cho thấy chỉ 35\% là lỗi đọc thật; 43\% là khác biệt cách viết công thức không làm sai nội dung và 22\% nằm trong đoạn mà chính nhãn chưa chắc chắn (Bảng~\ref{tab:r-triage}). Trong lỗi đọc thật, lớn nhất là công thức, tiếp theo là mô hình ``tự sửa'' chữ của người viết (ví dụ ``có thẻ'' thành ``có thể'', \texttt{w} thành \verb|\omega|). Kết quả này định hướng cho quy ước nhãn GT v3, cho tinh chỉnh LoRA và cho phương pháp đề xuất.
+
+\begin{table}[htbp]
+\centering
+\caption{Phân loại lỗi trên 721 trang theo hướng xử lý}
+\label{tab:r-triage}
+\small
+\begin{tabularx}{\textwidth}{|X|r|r|}
+\hline
+\textbf{Nhóm lỗi} & \textbf{Ký tự} & \textbf{Tỉ trọng}\\ \hline
+Khác cách viết, không phải đọc sai (LaTeX tương đương, dấu \texttt{\$}, khoảng trắng) & 6.085 & 43\%\\ \hline
+Nằm trong đoạn nhãn chưa chắc chắn & 3.089 & 22\%\\ \hline
+Lỗi đọc thật & 4.938 & 35\%\\ \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Bộ 1.453 trang và phiên bản v7.}\label{sec:r-1026} Bộ dữ liệu thứ hai khó hơn vì tỉ trọng công thức cao gấp ba. Phiên bản v7 bổ sung việc chép chữ viết ngoài khung bảng và sửa các đầu ra hỏng. Trên các trang có chữ ngoài khung, CER theo nghĩa giảm từ 52,9\% xuống 36,7\% và số ô bỏ sót giảm từ 31 xuống 21; trên 415 trang chung, v7 giảm CER theo nghĩa của \model{gemini-3.5-flash-lite} từ 19,42\% xuống 14,73\% (Bảng~\ref{tab:r-1026}).
+
+\begin{table}[htbp]
+\centering
+\caption{Phiên bản v7 trên bộ 1.453 trang}
+\label{tab:r-1026}
+\small
+\begin{tabularx}{\textwidth}{|X|r|c|c|}
+\hline
+\textbf{Thử nghiệm} & \textbf{n} & \textbf{CER theo nghĩa} & \textbf{Ô bỏ sót}\\ \hline
+Chép chữ ngoài khung, trang có chữ lề & 26 & 52,9 $\to$ \textbf{36,7} & 31 $\to$ 21\\ \hline
+v6 $\to$ v7, Gemini 3.5 Flash-Lite & 415 & 19,42 $\to$ \textbf{14,73} & 45 $\to$ 32\\ \hline
+v6 $\to$ v7, Gemini 3.1 Flash-Lite & 415 & 15,71 $\to$ \textbf{15,26} & 39 $\to$ 28\\ \hline
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Tinh chỉnh QLoRA Gemma 4 (E15)}
+\label{sec:r-ft}
+% ---------------------------------------------------------------------
+
+Huấn luyện chạy 320 bước trong 95 phút trên một GPU A100 80\,GB; loss trên dev giảm từ 0,211 xuống 0,168 và checkpoint tốt nhất (bước 288) được dùng. Lượt zero-shot chỉ chạy trên bộ thứ hai (1.453 trang), nên phép so sánh dùng 404 trang test của bộ này, thuộc 7 lớp người viết không có trong dữ liệu huấn luyện. Trên các trang đó, tinh chỉnh cải thiện mọi độ đo (Bảng~\ref{tab:r-lora}, Hình~\ref{fig:r-lora}): CER chuẩn hóa giảm từ 12,50\% xuống 10,53\% (KTC95\% $[-2{,}81;\ -1{,}04]$), CER phần chữ giảm 39\%, CER phần công thức giảm 32\% và điểm công thức CDM tăng 7 điểm. Cả 7/7 lớp đều tốt lên; 220 trang tốt lên so với 64 trang kém đi. \textbf{H5 được chấp nhận.}
+
+\begin{table}[htbp]
+\centering
+\caption{Zero-shot và LoRA trên 404 trang test (nhãn GT v3)}
+\label{tab:r-lora}
+\small
+\begin{tabularx}{\textwidth}{|X|c|c|c|}
+\hline
+\textbf{Chỉ số} & \textbf{Zero-shot} & \textbf{LoRA} & \textbf{Chênh lệch}\\ \hline
+\textbf{CER chuẩn hóa} & 12,50 & \textbf{10,53} & $-1{,}97$\\ \hline
+CER theo nghĩa & 14,76 & \textbf{12,91} & $-1{,}85$\\ \hline
+CER phần chữ & 14,33 & \textbf{8,73} & $-5{,}60$\\ \hline
+CER phần công thức & 43,26 & \textbf{29,57} & $-13{,}69$\\ \hline
+CDM (cao là tốt; chỉ ô đã render) & 69,59 & \textbf{76,65} & $+7{,}06$\\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{r_lora.pdf}
+\caption{Zero-shot và LoRA trên tập test: (a) các độ đo; (b) CER chuẩn hóa theo từng lớp}
+\label{fig:r-lora}
+\end{figure}
+
+Điểm còn hạn chế sau tinh chỉnh là chép lại chữ đã gạch xóa: số đoạn gạch xóa bị chép chỉ giảm từ 23 xuống 20 trên 174 đoạn (Bảng~\ref{tab:r-lora-err}). Phương pháp đề xuất được thiết kế trước hết để giảm lỗi này.
+
+\begin{table}[htbp]
+\centering
+\caption{Một số dạng lỗi trên tập test}
+\label{tab:r-lora-err}
+\small
+\begin{tabular}{|l|c|c|}
+\hline
+\textbf{Dạng lỗi} & \textbf{Zero-shot} & \textbf{LoRA}\\ \hline
+Trang chép thừa ($>$20\% dài hơn nhãn) & 15 & \textbf{9}\\ \hline
+Đoạn gạch xóa bị chép lại (trên 174 đoạn) & 23 & \textbf{20}\\ \hline
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Phương pháp đề xuất so với baseline (E16)}
+\label{sec:r-v8}
+% ---------------------------------------------------------------------
+
+Phương pháp đề xuất (Mục~\ref{sec:m-v8}) chạy trên 2.173/2.174 trang có nhãn; baseline (Mục~\ref{sec:m-baseline}) chạy trên đủ 2.174 trang. So sánh chính dùng toàn bộ 518 trang test thuộc 7 lớp người viết không có trong dữ liệu huấn luyện, kèm 132 trang dev.
+
+\begin{table}[htbp]
+\centering
+\caption{Baseline, mốc trung gian và phương pháp đề xuất trên 518 trang test}
+\label{tab:r-v8}
+\small
+\begin{tabularx}{\textwidth}{|X|*{6}{>{\centering\arraybackslash}p{1.25cm}|}}
+\hline
+\textbf{Cấu hình} & \textbf{CER chuẩn hóa} & \textbf{CER theo nghĩa} & \textbf{CER chữ} & \textbf{CER công thức} & \textbf{CER toàn trang} & \textbf{Trang không ghép được ô}\\ \hline
+Baseline (gọi trực tiếp mô hình gốc) & 14,63 & 17,36 & 15,38 & 50,68 & 26,12 & 168\\ \hline
+Tinh chỉnh + pipeline v7 & 9,92 & 11,19 & 8,27 & \textbf{29,30} & \textbf{16,70} & \textbf{16}\\ \hline
+\textbf{Phương pháp đề xuất} & \textbf{9,48} & \textbf{10,38} & \textbf{7,99} & 29,82 & 16,80 & 17\\ \hline
+\multicolumn{7}{|>{\raggedright\arraybackslash}p{\dimexpr\textwidth-2\tabcolsep-2\arrayrulewidth\relax}|}{\footnotesize Tập dev (132 trang), CER chuẩn hóa: baseline 13,37; tinh chỉnh + pipeline v7 7,43; phương pháp đề xuất 7,31.}\\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{r_v8.pdf}
+\caption{Phương pháp đề xuất so với baseline: (a) CER chuẩn hóa của các cấu hình trên 518 trang test; (b) theo từng lớp người viết}
+\label{fig:r-v8}
+\end{figure}
+
+\paragraph{Kết quả chính.} Phương pháp đề xuất giảm CER chuẩn hóa từ 14,63\% xuống 9,48\%, tức giảm 5,15 điểm hay 35\% tương đối so với baseline, và tốt hơn baseline ở cả 10/10 bài và 7/7 lớp của tập test (Bảng~\ref{tab:r-v8}, Hình~\ref{fig:r-v8}). Trên tập dev, mức giảm còn lớn hơn: 13,37\% $\to$ 7,31\% ($-45\%$). Các độ đo khác cải thiện mạnh: CER theo nghĩa giảm 40\%, CER phần chữ giảm 48\% (15,38\% $\to$ 7,99\%), CER phần công thức giảm 41\%, CER toàn trang giảm 9,3 điểm. Số trang mà bộ chấm không ghép được các câu với nhãn giảm từ 168 xuống 17: đầu ra của baseline thường không theo đúng cấu trúc từng câu của phiếu. Khi không tính các đoạn mà chính nhãn chưa chắc chắn và chữ gạch xóa bị chép lại (CER khoan dung, Mục~\ref{sec:m-dodo}), lỗi của phương pháp đề xuất chỉ còn 8,05\% trên tập test, 6,67\% trên dev và 6,46\% trên toàn bộ dữ liệu có nhãn. Một so sánh độc lập trên 404 trang test với đầu ra thô của mô hình gốc ở lượt zero-shot E15 cho kết quả cùng mức (14,59\% $\to$ 10,10\%, KTC95\% của chênh lệch $[-5{,}34;\ -3{,}63]$ theo bootstrap ghép cặp 10.000 lần). \textbf{H6 được chấp nhận.}
+
+\paragraph{Đóng góp của từng thành phần.} Để tách đóng góp, các thành phần được thêm lần lượt trên cùng 404 trang test mà mọi cấu hình đều có kết quả (Bảng~\ref{tab:r-ablation}, Hình~\ref{fig:r-ablation}). Khâu chuẩn hóa và kiểm tra cấu trúc đầu ra cùng tinh chỉnh LoRA là hai đóng góp lớn nhất, mỗi khâu khoảng 2 điểm, đều có khoảng tin cậy nằm hoàn toàn dưới 0. Các bước mới của phương pháp đề xuất (mô hình nhỏ, lời nhắc theo trang, đọc theo ô) giảm thêm 0,43 điểm; trên toàn bộ 518 trang test mức giảm là 0,44 điểm (9,92\% $\to$ 9,48\%), cùng chiều trên dev và test, tập trung ở hai lớp khó nhất, nhiều nháp gạch xóa (lớp 05: 14,9\% $\to$ 13,9\%; lớp 04: 11,8\% $\to$ 11,5\%). Tắt bước 4 giảm thêm 0,21 điểm, khoảng tin cậy nằm hoàn toàn dưới 0.
+
+\begin{table}[htbp]
+\centering
+\caption{Bóc tách đóng góp trên 404 trang test chung (CER chuẩn hóa, bootstrap ghép cặp 10.000 lần)}
+\label{tab:r-ablation}
+\small
+\begin{tabularx}{\textwidth}{|X|c|c|c|}
+\hline
+\textbf{Cấu hình (thêm dần từng thành phần)} & \textbf{CER (\%)} & \textbf{Chênh lệch} & \textbf{KTC95\%}\\ \hline
+Mô hình gốc, đầu ra thô & 14,59 & & \\ \hline
++ chuẩn hóa và kiểm tra cấu trúc đầu ra & 12,50 & $-2{,}09$ & $[-2{,}58;\ -1{,}68]$\\ \hline
++ tinh chỉnh LoRA (mốc tinh chỉnh + v7) & 10,53 & $-1{,}97$ & $[-2{,}81;\ -1{,}04]$\\ \hline
++ mô hình nhỏ, lời nhắc theo trang, đọc theo ô (có bước 4) & 10,31 & & \\ \hline
+\textbf{Phương pháp đề xuất} (tắt bước 4) & \textbf{10,10} & $-0{,}43$ so với mốc v7 & $[-0{,}99;\ +0{,}09]$\\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.8\textwidth]{r_ablation.pdf}
+\caption{CER chuẩn hóa khi thêm dần từng thành phần (404 trang test chung)}
+\label{fig:r-ablation}
+\end{figure}
+
+Riêng bước 5 được đo bằng cách chấm đầu ra của bước 3 trước và sau khi chuẩn hóa trên toàn bộ 518 trang test. CER chuẩn hóa không đổi (9,48\%), vì bản thân độ đo này đã bỏ qua khác biệt cách viết LaTeX; nhưng CER phần chữ giảm từ 8,19\% xuống 7,99\%, CER phần công thức từ 30,08\% xuống 29,82\%, và điểm CDM tăng từ 77,8 lên 82,9 (dev: 74,3 lên 81,4). Đúng như thiết kế, bước 5 chỉ sửa \emph{cách viết}, không sửa \emph{nội dung đọc}. Bước 1 đóng góp chủ yếu vào cấu trúc: 96\% trang (1.394/1.453 trang của bộ thứ hai) được tách ô tin cậy, 310 trang được phát hiện có chữ tràn lề dưới, và số trang không ghép được câu với nhãn giảm từ 168 xuống 17.
+
+\paragraph{Từng bước khắc phục nhóm lỗi nào.} Bảng~\ref{tab:r-v8-err} phân loại lỗi của ba cấu hình trên cùng 132 trang dev, bằng cách gỡ lần lượt từng nguồn lỗi khỏi kết quả và đo phần CER giảm được.
+
+\begin{table}[htbp]
+\centering
+\caption{Phân loại lỗi theo nguồn trên 132 trang dev (điểm CER chuẩn hóa)}
+\label{tab:r-v8-err}
+\small
+\begin{tabularx}{\textwidth}{|X|c|c|c|}
+\hline
+\textbf{Nhóm lỗi} & \textbf{Baseline} & \textbf{Tinh chỉnh + v7} & \textbf{Đề xuất}\\ \hline
+Đọc sai chữ hoặc công thức & 9,61 & \textbf{6,05} & 6,67\\ \hline
+Chép lại chữ đã gạch xóa & 2,60 & 1,05 & \textbf{0,33}\\ \hline
+Chép thừa, lặp hoặc tự thêm nội dung & 0,77 & \textbf{0} & \textbf{0}\\ \hline
+Bỏ sót nội dung & 0,09 & \textbf{0} & \textbf{0}\\ \hline
+Đọc khác ở đoạn nhãn chưa chắc chắn & 0,30 & 0,32 & 0,31\\ \hline
+\textbf{Tổng (CER chuẩn hóa)} & 13,37 & 7,43 & \textbf{7,31}\\ \hline
+Trang đặt chữ tiếng Việt vào trong \texttt{\$\ldots\$} & 15 & \textbf{2} & \textbf{2}\\ \hline
+\end{tabularx}
+\end{table}
+
+Đối chiếu bảng với thiết kế ở Mục~\ref{sec:m-v8}:
+\begin{itemize}
+  \item \textbf{Mô hình tinh chỉnh} (dùng ở bước 3) khắc phục nhóm lớn nhất: lỗi đọc sai giảm 37\% (9,61 $\to$ 6,05 điểm), chép lặp và tự thêm nội dung biến mất, số trang đặt chữ tiếng Việt vào công thức giảm từ 15 xuống 2.
+  \item \textbf{Bước 1 (tách ô, báo trước số ô)} khắc phục lỗi cấu trúc: trên toàn bộ dữ liệu, baseline có 48 trang không chép theo dạng ``Câu <số>:'', trong đó có trường hợp mô hình từ chối trả lời ở phiếu gần trống; phương pháp đề xuất không còn trang nào như vậy, và số trang không ghép được ô giảm từ 168 xuống 17 trên tập test.
+  \item \textbf{Bước 2 và lời nhắc ở bước 3} khắc phục lỗi chép chữ gạch xóa: so với mốc tinh chỉnh + v7, lỗi này giảm 69\% (1,05 $\to$ 0,33 điểm; số trang bị lỗi từ 9 xuống 5), và giảm 87\% so với baseline. Đây là nhóm lỗi duy nhất mà các bước mới giảm được rõ.
+  \item \textbf{Bước 3 (câu lệnh theo quy ước nhãn) và bước 5 (chuẩn hóa)} khắc phục lệch quy ước viết công thức: trên tập test, CER phần chữ giảm từ 8,27\% xuống 7,99\% và CER theo nghĩa từ 11,19\% xuống 10,38\%.
+  \item Nhóm ``đoạn nhãn chưa chắc chắn'' gần như không đổi ở cả ba cấu hình (0,30--0,32 điểm), vì nó gắn với những đoạn nét chữ mơ hồ trong nhãn.
+\end{itemize}
+
+Bảng cũng cho thấy một điểm bất lợi trên dev: từ mốc tinh chỉnh + v7 sang phương pháp đề xuất, nhóm đọc sai \emph{tăng} 0,62 điểm (6,05 $\to$ 6,67), gần bằng phần giảm của nhóm chép gạch (0,72 điểm), nên tổng CER dev chỉ giảm 0,12 điểm (7,43\% $\to$ 7,31\%). Một giải thích khả dĩ là lời nhắc gạch xóa, được thêm ở gần như mọi trang (xem đoạn \emph{Hạn chế của lời nhắc theo trang} bên dưới), khiến mô hình bỏ hoặc viết lại cả phần chữ không bị gạch nằm gần nét gạch, và phần sai này được tính vào nhóm đọc sai. Dev chỉ có 132 trang của hai lớp, và khoảng tin cậy của chênh lệch tổng trên dev rất rộng (KTC95\% $[-1{,}08;\ +0{,}80]$ điểm), nên chênh lệch này chưa đủ để kết luận; trên 518 trang test, tổng CER giảm 0,44 điểm theo cùng chiều. Như vậy, đóng góp riêng của các bước mới là nhỏ và chưa có ý nghĩa thống kê (Bảng~\ref{tab:r-ablation}); phần lớn mức giảm so với baseline đến từ tinh chỉnh và chuẩn hóa đầu ra.
+
+\paragraph{Phân tích theo bước.} Nhật ký truy vết cho phép đánh giá riêng từng bước trên 2.295 ô test. Bước 4 (đọc lại) làm kết quả kém đi ở 23/25 ô được thay, nên được loại khỏi cấu hình cuối; bỏ bước này cải thiện kết quả cùng chiều trên cả train, dev và test. Với cấu hình cuối, 94\% ô còn lỗi là do mô hình đọc sai chữ hoặc công thức; các thành phần do khóa luận xây dựng (xử lý ảnh, mô hình nhỏ, chuẩn hóa) chỉ liên quan đến 20/2.295 ô (Bảng~\ref{tab:r-v8-cause}). Các thành phần bổ sung vì vậy hiếm khi gây lỗi; muốn giảm lỗi tiếp phải cải thiện chính khả năng nhìn của mô hình đọc.
+
+\begin{table}[htbp]
+\centering
+\caption{Nguyên nhân của các ô còn lỗi trên tập test (2.295 ô)}
+\label{tab:r-v8-cause}
+\small
+\begin{tabularx}{\textwidth}{|X|r|}
+\hline
+\textbf{Nhóm} & \textbf{Số ô}\\ \hline
+Ô đúng (CER $\leq$ 5\%) & 1.344\\ \hline
+Ô có đoạn nhãn chưa chắc chắn, không tính lỗi & 618\\ \hline
+Mô hình đọc sai (công thức 133, chữ viết tay 130, gạch xóa và các lỗi khác 50) & 313\\ \hline
+Do xử lý ảnh, mô hình nhỏ hoặc chuẩn hóa & 20\\ \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Hạn chế của lời nhắc theo trang.} Lời nhắc gạch xóa được thêm cho một ô khi xác suất của mô hình gạch xóa vượt ngưỡng \emph{hoặc} có từ ba thành phần chữ bị nét thẳng cắt qua. Điều kiện thứ hai thỏa ở hầu hết các ô có chữ, nên 2.095/2.173 trang (96\%) đều có lời nhắc, kể cả trang không có gạch xóa; ở trang \texttt{lop14\_bai01\_0014} (Hình~\ref{fig:m-s2}), lời nhắc nêu cả năm ô dù chỉ hai ô vượt ngưỡng. Bỏ điều kiện thứ hai có thể làm lời nhắc chính xác hơn, nhưng cần chạy lại mô hình đọc để đo. Hệ quả là, với cách cài đặt hiện tại, lời nhắc gạch xóa gần như là một câu nhắc chung cho mọi trang; phần giảm lỗi chép gạch ở Bảng~\ref{tab:r-v8-err} nên được hiểu là tác dụng của câu nhắc chung này, chưa phải của việc chỉ đúng ô có gạch. Mô hình cũng không sinh thẻ \texttt{<del>} nào (Mục~\ref{sec:r-e18}), nên lời nhắc chỉ có tác dụng qua việc mô hình bỏ bớt chữ gạch. Đóng góp chắc chắn của bước 1 và bước 2 vì vậy nằm ở cấu trúc (số ô, ô trống, chữ ngoài khung), và ở việc cung cấp điểm gạch xóa cho U-Net của cấu hình cuối.
+
+\paragraph{So sánh mô hình gạch xóa với bộ phân loại của Heil và cộng sự.} Để có đối chứng từ công trình đã công bố, khóa luận chạy bộ phân loại từ bị gạch của Heil và cộng sự~\cite{heil2021strike} (DenseNet121 một kênh, năm checkpoint công khai, giữ nguyên tiền xử lý gốc: giữ tỉ lệ, đệm trắng tới $256\times1024$ rồi thu về $128\times512$) lên ảnh từng từ của ô thật, \emph{không huấn luyện lại}. Ảnh từ được tách bằng chính bộ tách dòng và từ của bước 2 sau khi xóa dòng kẻ in; một ô được coi là có gạch xóa khi có ít nhất một từ có xác suất ``bị gạch'' (trung bình năm checkpoint) vượt ngưỡng. Phép so sánh dùng 591 ô dev và 2.179 ô test (các ô của trang có số ô cắt được khớp số câu trong nhãn), cùng tập ô cho cả hai mô hình.
+
+\begin{table}[htbp]
+\centering
+\caption{Phát hiện ô có gạch xóa: mô hình của bước 2 so với bộ phân loại của Heil và cộng sự (không huấn luyện lại)}
+\label{tab:r-heil}
+\small
+\begin{tabularx}{\textwidth}{|X|c|c|c|c|c|}
+\hline
+\textbf{Mô hình (tập)} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{Specificity} & \textbf{AUC}\\ \hline
+ConvMLP bước 2, ngưỡng 0,5 (test) & \textbf{38,7\%} & 81,0\% & \textbf{0,524} & \textbf{70,3\%} & \textbf{0,861}\\ \hline
+Heil, năm checkpoint, ngưỡng 0,5 (test) & 29,9\% & \textbf{92,0\%} & 0,452 & 50,1\% & 0,815\\ \hline
+Heil, ngưỡng 0,99 (test) & 38,3\% & 79,0\% & 0,516 & 70,6\% & --\\ \hline
+ConvMLP bước 2, ngưỡng 0,5 (dev) & \textbf{58,4\%} & 76,5\% & \textbf{0,662} & \textbf{83,7\%} & \textbf{0,874}\\ \hline
+Heil, năm checkpoint, ngưỡng 0,5 (dev) & 33,5\% & \textbf{97,8\%} & 0,499 & 42,0\% & 0,769\\ \hline
+\multicolumn{6}{|>{\raggedright\arraybackslash}p{\dimexpr\textwidth-2\tabcolsep-2\arrayrulewidth\relax}|}{\footnotesize Test: 410/2.179 ô có gạch xóa, 24.672 ảnh từ; dev: 136/591 ô, 7.743 ảnh từ. Từng checkpoint riêng của Heil (ngưỡng 0,5) đạt F1 0,43--0,48 trên test.}\\ \hline
+\end{tabularx}
+\end{table}
+
+Bộ phân loại của Heil và cộng sự thua mô hình của bước 2 trên cả hai tập, kể cả khi không phụ thuộc ngưỡng (AUC 0,815 so với 0,861 trên test, 0,769 so với 0,874 trên dev; Bảng~\ref{tab:r-heil}). Mô hình này gắn nhãn ``bị gạch'' cho khoảng một nửa số từ (12.174/24.672 trên test), nên bắt được hầu hết ô có gạch nhưng báo nhầm rất nhiều. Nâng ngưỡng lên 0,99 chỉ đưa F1 tới gần mức của ConvMLP (0,516 so với 0,524), và ngưỡng này được chọn sau khi đã xem kết quả test. Các từ báo nhầm chủ yếu là mảnh nét còn lại sau khi xóa dòng kẻ (dấu chấm, nửa chữ), ký hiệu toán như $=$, $+$, chữ số và chữ có dấu tiếng Việt, tức các dạng không có trong dữ liệu huấn luyện là ảnh từ tiếng Anh sạch, đã cắt sẵn. Vì ảnh từ đi qua bộ tách từ của khóa luận, một phần lỗi đến từ khâu tách từ chứ không hoàn toàn do mô hình. Mô hình gạch xóa dùng sẵn từ công trình khác vì vậy không thay được mô hình nhỏ huấn luyện trên dữ liệu bài làm. Khóa luận không chạy lại toàn bộ quy trình đọc với bộ phân loại này: như đã nêu ở đoạn trên, 96\% số trang đã có lời nhắc gạch xóa, nên thay bộ phát hiện bằng một mô hình có recall cao hơn nhưng báo nhầm nhiều hơn hầu như không làm thay đổi lời nhắc gửi cho mô hình đọc.
+
+% ---------------------------------------------------------------------
+\section{Tinh chỉnh thêm phần thị giác (E17)}
+\label{sec:r-vis}
+% ---------------------------------------------------------------------
+
+Thí nghiệm này kiểm tra giả thuyết rằng phần lỗi đọc còn lại (94\% số ô còn lỗi) giảm được khi tinh chỉnh bộ mã hóa ảnh (Mục~\ref{sec:m-ft}). Loss train giảm khoảng 17\% sau 96 bước (trung bình 16 bước đầu 0,157, 16 bước cuối 0,131) nhưng dao động mạnh giữa các bước, còn loss dev gần như đứng yên: 0,16331 ở bước 48 và 0,16317 ở bước 96 (Hình~\ref{fig:r-vis}a). Ở mọi bước, chuẩn gradient (8 đến khoảng 6.000) đều vượt ngưỡng cắt 1,0.
+
+\begin{table}[htbp]
+\centering
+\caption{Phương pháp đề xuất khi thêm adapter thị giác (checkpoint bước 96), CER chuẩn hóa (\%)}
+\label{tab:r-vis}
+\small
+\begin{tabularx}{\textwidth}{|X|c|c|c|c|}
+\hline
+\textbf{Tập} & \textbf{Đề xuất} & \textbf{+ thị giác} & \textbf{Chênh lệch (KTC95\%)} & \textbf{Trang tốt/tệ/bằng}\\ \hline
+Dev (132 trang) & 7,31 & 7,33 & $+0{,}03$ $[-0{,}27;\ +0{,}37]$ & 29 / 22 / 81\\ \hline
+Test (518 trang) & \textbf{9,48} & 9,60 & $+0{,}12$ $[-0{,}24;\ +0{,}47]$ & 92 / 91 / 335\\ \hline
+Train (1.523 trang) & 6,83 & 6,74 & $-0{,}09$ $[-0{,}24;\ +0{,}06]$ & 299 / 255 / 969\\ \hline
+\multicolumn{5}{|>{\raggedright\arraybackslash}p{\dimexpr\textwidth-2\tabcolsep-2\arrayrulewidth\relax}|}{\footnotesize Test, theo nhóm lỗi (điểm CER): đọc sai 7,81 $\to$ 7,92; chép chữ gạch xóa 1,22 $\to$ 1,25. Dev: đọc sai 6,67 $\to$ 6,41; chép chữ gạch xóa 0,33 $\to$ 0,61.}\\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{r_vis.pdf}
+\caption{Tinh chỉnh thêm phần thị giác: (a) loss trong 96 bước đầu; (b) CER chuẩn hóa của phương pháp đề xuất có và không có adapter thị giác}
+\label{fig:r-vis}
+\end{figure}
+
+Trên cả ba tập, khoảng tin cậy của chênh lệch đều chứa 0 (Bảng~\ref{tab:r-vis}, Hình~\ref{fig:r-vis}b): adapter thị giác không cải thiện phương pháp đề xuất. Adapter tốt hơn một chút trên tập train mà nó đã học nhưng kém hơn một chút trên người viết mới (7/7 lớp test kém hơn hoặc bằng), và lỗi chép chữ gạch xóa, nhóm lỗi mà thí nghiệm nhắm tới, không giảm trên test. Có bốn lý do khả dĩ. Thứ nhất, lượt huấn luyện mới đi được hơn một nửa và adapter còn rất gần điểm khởi tạo. Thứ hai, loss tính trên toàn bộ bài chép mà mô hình nền đã chép đúng gần hết, nên phần tín hiệu dành cho các nét khó rất nhỏ. Thứ ba, với khoảng 1.500 trang của 14 lớp, bộ mã hóa ảnh dễ khớp theo nét chữ của người viết trong tập train hơn là học đặc điểm chung. Thứ tư, khi phục vụ bằng vLLM, trọng số được lượng tử FP8, có thể làm mất một phần cập nhật vốn rất nhỏ của adapter. Kết quả này phù hợp với cách làm phổ biến là giữ nguyên bộ mã hóa ảnh khi dữ liệu tinh chỉnh ít, và củng cố lựa chọn của phương pháp đề xuất: chỉ tinh chỉnh phần ngôn ngữ. Cấu hình cuối cùng vì vậy không dùng adapter thị giác.
+
+% ---------------------------------------------------------------------
+\section{Xử lý ảnh truyền thống và U-Net phát hiện nét gạch (E18)}
+\label{sec:r-e18}
+% ---------------------------------------------------------------------
+
+Thí nghiệm này kiểm tra xem các kỹ thuật xử lý ảnh truyền thống và một mô hình phân đoạn nét gạch có giảm được phần lỗi còn lại hay không. Mỗi thành phần được đo riêng trên dữ liệu có nhãn trước (tham số chọn trên train và dev, test chỉ chấm một lần), sau đó cả quy trình được chạy lại trên toàn bộ 2.584 trang với cùng mô hình đọc (Gemma~4 31B + LoRA ngôn ngữ) như phương pháp đề xuất. Toàn bộ chỉ dùng NumPy, PIL và PyTorch để giữ ít phụ thuộc.
+
+\paragraph{Từng thành phần.} Bảng~\ref{tab:r-e18-parts} tóm tắt các thành phần đã thử, gồm cả những thành phần cho kết quả âm tính.
+\begin{itemize}
+  \item \textbf{Cứu trang}: trang mà bộ tách ô cũ không xử lý được (79/2.174 trang) được làm thẳng theo các ô vuông đen canh trang in sẵn (dự phòng: góc làm hồ sơ chiếu ngang sắc nhất), rồi tách lại bằng luật đường kẻ theo loại phiếu. Phiếu A nhận đường kẻ phủ trên 75\% bề rộng dù đoạn ở cột nhãn bị đứt; phiếu B bỏ các hàng không chạy liền qua vạch cột nhãn (mép ô ``Câu số'', hàng ô tròn). Trang bộ cũ đã tách được giữ nguyên.
+  \item \textbf{Lề dưới}: vùng dưới đáy bảng chỉ được coi là có chữ khi còn thành phần liên thông đủ đậm (tối hơn nền $\geq 90$ mức xám) và đủ lớn ($\geq 60$ điểm ảnh). Phân tích lỗi cho thấy báo nhầm cũ chủ yếu do chấm bẩn và chữ in hằn từ mặt sau, không phải dòng kẻ chấm. Khi có chữ, ảnh ô cuối được kéo dài xuống phủ phần đó.
+  \item \textbf{Bộ định vị gạch theo luật}: thêm luật cho đoạn gạch ngắn ($\leq 3$ ký tự là nhóm bỏ sót lớn nhất), chỉ dùng khi ConvMLP chắc chắn ($P \geq 0{,}8$) vì nét ngang của chính con chữ (T, t, đ, 4, 7) gây nhiều khung sai.
+  \item \textbf{U-Net phát hiện nét gạch}: mạng U-Net với bộ mã hóa ResNet18 (14,4 triệu tham số) dự đoán xác suất ``nét gạch'' cho từng điểm ảnh của ô. Theo Heil và cộng sự~\cite{heil2021strike} và các nghiên cứu cùng hướng, mô hình được học từ \emph{dữ liệu thật} của tập train theo ba loại mẫu: ô sạch được vẽ thêm nét gạch tổng hợp (cùng người viết, có mặt nạ chính xác từng điểm ảnh), ô sạch giữ nguyên với mặt nạ toàn 0 (để học rằng gạch ngang chữ, dấu $=$, phân số không phải nét gạch), và ô thật có gạch chỉ có nhãn cấp ô (học bằng hàm mất mát đa thể hiện, MIL). Điểm cấp ô là trung bình 0,2\% điểm ảnh có xác suất cao nhất; ngưỡng ``có gạch'' 0,67 và ``tin cậy cao'' 0,885 chọn trên dev.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Các thành phần của E18, đo riêng trên dữ liệu có nhãn (tham số chọn trên train/dev, số liệu test)}
+\label{tab:r-e18-parts}
+\small
+\begin{tabularx}{\textwidth}{|p{3.2cm}|X|p{2.2cm}|}
+\hline
+\textbf{Thành phần} & \textbf{Kết quả} & \textbf{Dùng?}\\ \hline
+Cứu trang & 71/79 trang hỏng được tách đúng số câu theo nhãn, không trang nào sai; test: 2/4 trang & Có\\ \hline
+Lọc vùng lề dưới & Báo nhầm 102 $\to$ 34 trang; recall 0,85 $\to$ 0,82 (train+dev: 178 $\to$ 80) & Có\\ \hline
+Nối nét bị cắt khi xóa dòng kẻ & F1 mức từ (ảnh tổng hợp) 0,534 $\to$ 0,521 & Không\\ \hline
+Khung xương, mật độ giao cắt (gạch rối) & Ở ngưỡng bắt 89/502 từ bị gạch thì báo nhầm 625/9.122 từ sạch & Không\\ \hline
+Luật gạch ngắn (ô ConvMLP $\geq 0{,}8$) & Ô có khung đúng/sai: 74/24 $\to$ 131/45 & Thay bằng U-Net\\ \hline
+\textbf{U-Net} (ô có gạch, 2.240 ô) & AP mức ô \textbf{0,869} so với 0,643 của ConvMLP$^{*}$; ở ngưỡng 0,67: 376 ô đúng/151 sai (F1 0,78), ConvMLP $P \geq 0{,}5$: F1 0,52 & Có\\ \hline
+\multicolumn{3}{|>{\raggedright\arraybackslash}p{\dimexpr\textwidth-2\tabcolsep-2\arrayrulewidth\relax}|}{\footnotesize $^{*}$ 61 trong 2.240 ô (31 ô có gạch) không có điểm ConvMLP vì thuộc trang có số ô cắt được không khớp nhãn, nên được tính điểm 0. Trên 2.179 ô có điểm, AP của ConvMLP là 0,677; trên tập 2.245 ô của Bảng~\ref{tab:m-dl} là 0,705.}\\ \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Đưa vùng gạch cho mô hình đọc.} Hai cách được chạy trên toàn bộ dữ liệu, cùng cứu trang và kéo dài ô cuối: (i) \emph{khung đỏ} quanh vùng gạch kèm lời nhắc tự kiểm tra rồi bọc chữ bị gạch trong \texttt{<del>}; (ii) \emph{che} vùng gạch tin cậy cao bằng màu nền trong ảnh ô và nhắc không chép phần đã gạch. Bảng~\ref{tab:r-e18} so sánh với phương pháp đề xuất trên cùng các trang.
+
+\begin{table}[htbp]
+\centering
+\caption{E18 trên toàn bộ dữ liệu: CER chuẩn hóa (\%) và lỗi chép chữ gạch xóa (điểm CER), so cặp đôi với phương pháp đề xuất}
+\label{tab:r-e18}
+\small
+\begin{tabularx}{\textwidth}{|X|c|c|c|c|c|}
+\hline
+\textbf{Cấu hình} & \textbf{Test} & \textbf{Dev} & \textbf{Train} & \textbf{Chép gạch (test)} & \textbf{Chép gạch (dev)}\\ \hline
+Phương pháp đề xuất & 9,48 & 7,31 & 6,83 & 1,22 & 0,33\\ \hline
++ E18, khung đỏ + \texttt{<del>} & 9,66 & \textbf{6,94} & 6,69 & 1,28 & 0,30\\ \hline
++ E18, che vùng gạch & \textbf{9,40} & 7,23 & \textbf{6,68} & \textbf{1,17} & \textbf{0,26}\\ \hline
+\multicolumn{6}{|>{\raggedright\arraybackslash}p{\dimexpr\textwidth-2\tabcolsep-2\arrayrulewidth\relax}|}{\footnotesize Chênh lệch so với phương pháp đề xuất (KTC95\% bootstrap ghép cặp 10.000 lần), khung đỏ: test $+0{,}17$ $[-0{,}24;\ +0{,}61]$; che: test $-0{,}08$ $[-0{,}45;\ +0{,}27]$, dev $-0{,}07$ $[-0{,}58;\ +0{,}38]$, train $-0{,}15$ $[-0{,}43;\ +0{,}15]$.}\\ \hline
+\end{tabularx}
+\end{table}
+
+Không cấu hình nào khác phương pháp đề xuất có ý nghĩa thống kê. Khung đỏ không có tác dụng vì trên cả 2.584 trang, mô hình không sinh một thẻ \texttt{<del>} nào, ở cả lượt này lẫn lượt E16. Adapter đã học trên nhãn bỏ hẳn chữ gạch, nên lời nhắc bọc \texttt{<del>} không được thực hiện; khung đỏ còn làm mô hình chú ý đọc kỹ đoạn bị gạch và chép lại (lỗi chép gạch trên test tăng 1,22 $\to$ 1,28). Che vùng gạch tránh được vấn đề này vì không đòi mô hình sinh thẻ nào: nó giảm lỗi chép gạch (test 1,22 $\to$ 1,17, dev 0,33 $\to$ 0,26), và là thay đổi duy nhất cải thiện \emph{cùng chiều} trên cả ba tập: các trang có vùng bị che giảm 0,11, 0,10 và 0,15 điểm CER trên test, dev và train, trong khi các trang không bị che gần như không đổi ($\leq 0{,}03$ điểm). Cứu trang trung tính về CER (giảm số trang không ghép được ô trên test từ 17 xuống 12), kéo dài ô cuối giúp trên test ($-0{,}20$ điểm) nhưng không nhất quán trên dev và train.
+
+Mức cải thiện nhỏ do hai giới hạn. Thứ nhất, ảnh toàn trang gửi kèm vẫn còn nguyên chữ bị gạch, và chỉ vùng tin cậy cao mới được che, nên phần lớn lỗi chép gạch còn lại. Thứ hai, đọc sai chữ và công thức vẫn chiếm 82--92\% lỗi ở mọi cấu hình; các bước xử lý ảnh không tác động tới phần này. \paragraph{Chọn cấu hình cuối.} Theo quy tắc ở Mục~\ref{sec:m-thongke}, khi chênh lệch dưới 0,3 điểm và khoảng tin cậy chứa 0 thì chọn cấu hình rẻ hơn, tức E16. Khóa luận vẫn chọn E16 cùng cứu trang, kéo dài ô cuối và che vùng gạch làm cấu hình cuối (Mục~\ref{sec:m-v8}), như một ngoại lệ có chủ đích. Che vùng gạch là thay đổi duy nhất cải thiện cùng chiều trên cả ba tập và giảm đúng nhóm lỗi nó nhắm tới, không làm tệ đi các trang không bị che, và chỉ thêm một lượt U-Net trên ảnh ô, không thêm lượt gọi mô hình đọc nào. Đổi lại, phần chênh lệch của cấu hình cuối so với E16 (test $-0{,}08$ điểm, KTC95\% $[-0{,}45;\ +0{,}27]$) không được tính là một cải thiện có ý nghĩa thống kê. Các kết luận về phương pháp so với baseline ở Mục~\ref{sec:r-v8} và~\ref{sec:r-final} đúng cho cả E16 và cấu hình cuối. Kết quả cuối cùng của cấu hình này được báo cáo ở Mục~\ref{sec:r-final}.
+
+% ---------------------------------------------------------------------
+\section{Kết quả cuối cùng trên toàn bộ dữ liệu (E19)}
+\label{sec:r-final}
+% ---------------------------------------------------------------------
+
+Mục này báo cáo cấu hình cuối trên toàn bộ 2.173 trang có nhãn mà mọi cấu hình được so sánh đều có kết quả (một trang của E16 bị lỗi hạ tầng), cùng với từng tập train, dev và test. Toàn bộ dữ liệu gồm cả 1.523 trang train mà mô hình đọc và các mô hình nhỏ đã học, nên số liệu toàn bộ phản ánh hiệu năng trên đúng phân phối bài làm của các lớp trong bộ dữ liệu; khả năng tổng quát hóa sang người viết mới được đọc từ dòng test. Lệnh sinh lại các số liệu này được liệt kê ở Phụ lục~\ref{app:repro}.
+
+\paragraph{Kết quả chính.} Cấu hình cuối có CER chuẩn hóa 7,31\% trên toàn bộ dữ liệu có nhãn, so với 14,11\% của baseline (giảm 6,80 điểm, tức 48\% tương đối; KTC95\% của chênh lệch $[-8{,}54;\ -5{,}78]$). Cấu hình cuối tốt hơn baseline ở 1.716/2.173 trang, kém hơn ở 188 trang và bằng ở 269 trang. Mức giảm có ý nghĩa thống kê trên cả ba tập, kể cả tập test gồm 7 lớp người viết không có trong dữ liệu huấn luyện (14,63\% $\to$ 9,40\%, KTC95\% $[-6{,}03;\ -4{,}47]$; Bảng~\ref{tab:r-final}). So với E16, cấu hình cuối thấp hơn 0,14 điểm trên toàn bộ dữ liệu, nhưng khoảng tin cậy chứa 0 ở cả bốn tập.
+
+\begin{table}[htbp]
+\centering
+\caption{CER chuẩn hóa (\%) của cấu hình cuối so với baseline và E16 trên 2.173 trang có nhãn}
+\label{tab:r-final}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\textwidth}{|X|c|c|c|c|c|c|}
+\hline
+\textbf{Tập (trang)} & \textbf{Baseline} & \textbf{E16} & \textbf{Cuối} & \textbf{KTC95\% cuối--baseline} & \textbf{KTC95\% cuối--E16} & \textbf{Tốt/tệ/bằng}\\ \hline
+\textbf{Toàn bộ (2.173)} & 14,11 & 7,45 & \textbf{7,31} & $[-8{,}54;\ -5{,}78]$ & $[-0{,}35;\ +0{,}11]$ & 1.716 / 188 / 269\\ \hline
+Train (1.523) & 14,00 & 6,83 & 6,68 & $[-9{,}58;\ -5{,}97]$ & $[-0{,}43;\ +0{,}15]$ & 1.261 / 108 / 154\\ \hline
+Dev (132) & 13,37 & 7,31 & 7,23 & $[-8{,}36;\ -4{,}19]$ & $[-0{,}58;\ +0{,}38]$ & 103 / 16 / 13\\ \hline
+Test (518) & 14,63 & 9,48 & 9,40 & $[-6{,}03;\ -4{,}47]$ & $[-0{,}45;\ +0{,}27]$ & 352 / 64 / 102\\ \hline
+\multicolumn{7}{|>{\raggedright\arraybackslash}p{\dimexpr\textwidth-2\tabcolsep-2\arrayrulewidth\relax}|}{\footnotesize KTC95\%: bootstrap ghép cặp theo trang, 10.000 lần. Cột cuối so cấu hình cuối với baseline. Toàn bộ dữ liệu, các biến thể khác của E16: thêm adapter thị giác (E17) 7,41; khung đỏ và \texttt{<del>} (E18) 7,37.}\\ \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Các độ đo khác.} Bảng~\ref{tab:r-final-metrics} cho thấy mọi độ đo đều giảm khoảng một nửa so với baseline. Hai thay đổi lớn nhất về cấu trúc là số trang bộ chấm không ghép được câu với nhãn (555 $\to$ 43) và số ô có chữ bị bỏ trống (158 $\to$ 63). WER chuẩn hóa (15,31\%) cao gấp khoảng hai lần CER vì mỗi âm tiết tiếng Việt là một từ, nên một ký tự sai, kể cả chỉ sai dấu, làm sai cả từ; với câu trả lời ngắn chỉ gồm một con số, một chữ số đọc sai làm WER của ô lên 100\%. CDM tăng từ 69,0 lên 85,9, nhưng chỉ tính được trên các ô công thức đã render được (1.059/2.197 ô ở cấu hình cuối), và nhóm này dễ hơn nhóm chưa render (60,6\% so với 15,7\% ô khớp hoàn toàn), nên giá trị CDM trên mọi ô công thức sẽ thấp hơn 85,9.
+
+\begin{table}[htbp]
+\centering
+\caption{Các độ đo của baseline và cấu hình cuối trên 2.173 trang có nhãn}
+\label{tab:r-final-metrics}
+\small
+\begin{tabularx}{\textwidth}{|X|c|c|}
+\hline
+\textbf{Độ đo} & \textbf{Baseline} & \textbf{Cấu hình cuối}\\ \hline
+CER chuẩn hóa (\%) & 14,11 & \textbf{7,31}\\ \hline
+CER theo nghĩa (\%) & 19,22 & \textbf{8,14}\\ \hline
+CER nguyên văn theo ô (\%) & 29,78 & \textbf{14,13}\\ \hline
+CER toàn trang (\%) & 21,71 & \textbf{11,34}\\ \hline
+CER phần chữ / phần công thức (\%) & 18,72 / 50,84 & \textbf{8,77 / 24,31}\\ \hline
+WER chuẩn hóa (\%) & 26,16 & \textbf{15,31}\\ \hline
+CDM (cao là tốt; chỉ ô đã render) & 68,96 & \textbf{85,85}\\ \hline
+Trang không ghép được câu / ô có chữ bị bỏ trống & 555 / 158 & \textbf{43 / 63}\\ \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Phân bố lỗi theo trang.} Với baseline, các trang trải gần đều trên bốn khoảng CER, và 19,8\% số trang có CER từ 20\% trở lên. Với cấu hình cuối, 64,4\% số trang có CER dưới 5\% và chỉ 5,2\% số trang từ 20\% trở lên (Bảng~\ref{tab:r-final-dist}). Theo WER, tỉ lệ trang từ 20\% trở lên giảm từ 51,8\% xuống 25,4\%.
+
+\begin{table}[htbp]
+\centering
+\caption{Phân bố CER và WER chuẩn hóa theo trang (\% của 2.173 trang)}
+\label{tab:r-final-dist}
+\small
+\begin{tabular}{|l|c|c|c|c|}
+\hline
+\textbf{Cấu hình, độ đo} & \textbf{$<5\%$} & \textbf{5--10\%} & \textbf{10--20\%} & \textbf{$\geq 20\%$}\\ \hline
+Baseline, CER & 33,0 & 21,8 & 25,4 & 19,8\\ \hline
+Cấu hình cuối, CER & \textbf{64,4} & 18,0 & 12,4 & \textbf{5,2}\\ \hline
+Baseline, WER & 13,6 & 12,0 & 22,6 & 51,8\\ \hline
+Cấu hình cuối, WER & \textbf{34,7} & 17,7 & 22,1 & \textbf{25,4}\\ \hline
+\end{tabular}
+\end{table}
+
+\paragraph{Kiểm chứng nhãn bất định.} Vì 58\% số ký tự lỗi nằm trong các ô có đoạn nhãn ``không chắc'', khóa luận kiểm chứng mù 5.455 đoạn này (Mục~\ref{sec:m-bias}). Trong 1.615 đoạn có phán quyết tin cậy cao, 88,0\% nhãn vốn đã đúng (1.421 đoạn), 11,6\% nhãn sai (188 đoạn) và 6 đoạn không đọc được. Ở các đoạn khó này, mô hình đọc đúng 69,8\% (1.123/1.609 đoạn phân xử được); trong 486 đoạn mô hình đọc sai, 371 đoạn (76\%) là lỗi của mô hình trên nhãn đúng (Bảng~\ref{tab:r-adj}). Nhóm tin cậy thấp (3.840 đoạn) có tỉ lệ ``nhãn sai'' 33\%, gần gấp ba nhóm tin cậy cao, phù hợp với việc người kiểm chứng phải đoán ở các nét chữ mơ hồ; nhóm này không được dùng để kết luận. Sửa nhãn theo 1.603 phán quyết tin cậy cao rồi chấm lại, CER chuẩn hóa của cấu hình cuối không đổi (7,32\% trên đủ 2.174 trang có nhãn, tức tính cả trang mà E16 bị lỗi hạ tầng, so với 7,31\% trên 2.173 trang chung; test 9,40\% $\to$ 9,39\%, dev 7,23\% $\to$ 7,25\%). Kết luận này chỉ đúng trong phạm vi nhóm tin cậy cao, chiếm 29,6\% số đoạn: ở nhóm này sai số nhãn không làm thay đổi kết quả, và lỗi chủ yếu là lỗi thật của mô hình. Với 3.840 đoạn tin cậy thấp, khóa luận không đưa ra kết luận về độ đúng của nhãn.
+
+\begin{table}[htbp]
+\centering
+\caption{Kiểm chứng mù 1.609 đoạn nhãn bất định có phán quyết tin cậy cao}
+\label{tab:r-adj}
+\small
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Số đoạn} & \textbf{Mô hình đọc đúng} & \textbf{Mô hình đọc sai} & \textbf{Cộng}\\ \hline
+Nhãn đúng & 1.050 & \textbf{371} & 1.421\\ \hline
+Nhãn sai & 73 & 115 & 188\\ \hline
+\textbf{Cộng} & 1.123 & 486 & 1.609\\ \hline
+\end{tabular}
+\end{table}
+
+\paragraph{Ca mạnh và ca yếu.} Sau kiểm chứng nhãn, 6.413/8.932 ô (71,8\%) được mô hình đọc khớp hoàn toàn, 2.466 ô (27,6\%) còn lỗi và 53 ô (0,6\%) chưa phân xử được vì chữ bị cắt ở mép ảnh hoặc bị bôi đen. Bảng~\ref{tab:r-strong-weak} phân nhóm các ô theo đặc điểm (các nhóm có thể chồng nhau). Mô hình mạnh ở ô trống (98,2\% ô đúng), câu trả lời ngắn và câu trả lời chỉ có chữ (CER 4,3\%); yếu ở ô có gạch xóa, ô nặng công thức, lời giải dài và chữ tràn lề dưới. Theo lớp, CER dao động từ 3,1\% (lớp có câu trả lời chủ yếu là giải thích ngắn) đến 15,5\% (lớp tối ưu hóa với nhiều ma trận và nháp gạch xóa chồng chéo). Các ca yếu điển hình gồm: mô hình ``sửa hộ'' từ học sinh viết sai thành thuật ngữ đúng (``cành nhánh'' thành ``cắt nhánh''), viết lại ký hiệu theo công thức quen thuộc (``NAd'' thành ``$\lambda d$''), và chép lại câu đã gạch bằng một nét mảnh mà U-Net chưa đủ tin cậy để che.
+
+\begin{table}[htbp]
+\centering
+\caption{Tỉ lệ ô đúng hoàn toàn và CER chuẩn hóa theo loại ô (cấu hình cuối, 8.932 ô)}
+\label{tab:r-strong-weak}
+\small
+\begin{tabular}{|l|r|c|c|}
+\hline
+\textbf{Loại ô} & \textbf{Số ô} & \textbf{\% ô đúng} & \textbf{CER (\%)}\\ \hline
+Ô trống & 1.182 & 98,2 & --\\ \hline
+Trả lời ngắn ($\leq 20$ ký tự) & 3.610 & 87,7 & 7,9\\ \hline
+Chỉ có chữ, không công thức, không gạch & 4.543 & 84,2 & 4,3\\ \hline
+Có gạch xóa & 1.964 & 45,7 & 11,6\\ \hline
+Có công thức ($\geq 30\%$ ký tự) & 1.576 & 29,6 & 10,8\\ \hline
+Chữ ngoài khung (lề dưới) & 126 & 25,4 & 29,0\\ \hline
+Dài ($> 200$ ký tự) & 861 & 20,1 & 10,2\\ \hline
+\end{tabular}
+\end{table}
+
+\paragraph{Nguồn gốc lỗi còn lại.} Trong 2.466 ô còn lỗi, 96,8\% thuộc mô hình đọc: đọc nhầm chữ viết tay 56,4\%, sai cấu trúc công thức 34,9\%, vẫn chép chữ đã gạch 4,1\%; các thành phần do khóa luận xây dựng chỉ liên quan đến 3,2\% (xử lý ảnh 1,2\%, chuẩn hóa 0,9\%, ô lệch không mất chữ 0,6\%, mô hình nhỏ 0,5\%). Tính theo số ký tự lỗi, công thức chiếm tỉ trọng lớn hơn (43\%), vì ô công thức dài và đã sai thường sai nhiều ký hiệu. Nếu chấp nhận mọi khác biệt không đổi nghĩa (bỏ dấu câu, không phân biệt dấu nhân $\cdot$ và $\times$), CER chuẩn hóa còn khoảng 6,3--6,5\%; bỏ thêm toàn bộ dấu tiếng Việt chỉ giảm thêm khoảng 0,5 điểm, cho thấy lỗi dấu chỉ chiếm phần nhỏ, nhất quán với kết quả của RQ2.
+
+% ---------------------------------------------------------------------
+\section{Thử nghiệm mở rộng về xử lý nét gạch (E20, E23)}
+\label{sec:r-ext}
+% ---------------------------------------------------------------------
+
+Hai thử nghiệm trong mục này tiếp nối E18 nhưng không thuộc cấu hình cuối. E20 thử che vùng gạch trên cả ảnh toàn trang và cho kết quả âm tính; E23 huấn luyện lại bộ phát hiện nét gạch và mới được đánh giá riêng, chưa chạy lại trong toàn bộ phương pháp.
+
+\subsection{Che vùng gạch trên ảnh toàn trang (E20)}
+\label{sec:r-e20}
+
+Ở cấu hình cuối, ảnh toàn trang gửi kèm vẫn còn chữ bị gạch. E20 kiểm tra việc che cả trên ảnh toàn trang (cùng các khung của U-Net, đổi sang tọa độ trang), các thành phần khác giữ nguyên, chạy trên toàn bộ 2.584 trang. Kết quả là âm tính (Bảng~\ref{tab:r-e20}). Lỗi chép chữ gạch giảm gần một nửa (0,58 $\to$ 0,32 điểm CER trên toàn bộ; test 1,17 $\to$ 0,52), nhưng lỗi đọc sai tăng (6,14 $\to$ 6,43) và lỗi bỏ sót tăng (0,16 $\to$ 0,25), nên CER chuẩn hóa toàn bộ tăng từ 7,32\% lên 7,45\%. Tách theo trang cho thấy nguyên nhân: các trang không bị che, có đầu vào giống hệt lượt trước, gần như không đổi (5,16\% $\to$ 5,14\%), trong khi các trang có che tệ đi, đặc biệt 132 trang mà nhãn không có chữ gạch (6,97\% $\to$ 7,88\%; 78 trang tệ đi, 11 trang tốt lên). Khung của U-Net hình chữ nhật và thường rộng hơn nét gạch; ở cấu hình cuối, chữ đúng bị che nhầm trong ảnh ô vẫn còn trên ảnh trang để mô hình đọc lại, còn khi che cả hai nơi thì phần chữ này mất hẳn. Điểm tin cậy của các ô bị che rất cao (trung vị khoảng 0,999), nên nâng ngưỡng không khắc phục được; hướng hợp lý hơn là che theo mặt nạ điểm ảnh thay cho khung chữ nhật, hoặc chỉ làm mờ vùng gạch trên ảnh trang.
+
+\begin{table}[htbp]
+\centering
+\caption{Che vùng gạch trên ảnh toàn trang (E20) so với cấu hình cuối}
+\label{tab:r-e20}
+\small
+\begin{tabularx}{\textwidth}{|X|c|c|}
+\hline
+\textbf{Độ đo} & \textbf{Cấu hình cuối} & \textbf{E20}\\ \hline
+CER chuẩn hóa toàn bộ (2.174 trang) / test / dev (\%) & \textbf{7,32} / 9,40 / 7,23 & 7,45 / \textbf{9,34} / \textbf{7,22}\\ \hline
+Lỗi chép chữ gạch, toàn bộ (điểm CER) & 0,58 & \textbf{0,32}\\ \hline
+Lỗi đọc sai chữ hoặc công thức (điểm CER) & \textbf{6,14} & 6,43\\ \hline
+Lỗi bỏ sót nội dung (điểm CER) & \textbf{0,16} & 0,25\\ \hline
+Ô có chữ bị bỏ trống & \textbf{63} & 125\\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Cải tiến bộ phát hiện nét gạch (E23)}
+\label{sec:r-unet2}
+
+\paragraph{Rà soát các ô có gạch xóa.} Trên tập dev và test có 580 ô mà nhãn ghi nhận có gạch xóa. Bộ phát hiện ở cấu hình cuối tìm được vùng gạch ở 448 ô (77\%). Trong 208 ô mà chữ bị gạch vẫn đọc được (nhãn ghi được nội dung phần bị gạch), chữ bị gạch vẫn xuất hiện trong đầu ra của cấu hình cuối ở 86 ô; trong đó 74 ô \emph{đã có} vùng che. Phần lớn các ô lọt chữ gạch vì vậy đã được phát hiện đúng; nguyên nhân là vùng che quá mỏng: khung bao chỉ phủ dải nét gạch, phần thân chữ phía trên và phía dưới nét vẫn còn đủ để mô hình đọc ra. Các ô bỏ sót còn lại chủ yếu là nét gạch mảnh một đường trên cụm từ ngắn, có điểm cấp ô trong khoảng 0,74--0,87, thấp hơn ngưỡng 0,885.
+
+\paragraph{Kết quả của bộ phát hiện mới.} Bảng~\ref{tab:r-unet2} so sánh bộ phát hiện cũ và bộ phát hiện huấn luyện lại theo cách mô tả ở Mục~\ref{sec:m-v8}. AP mức ô trên dev tăng từ 0,914 lên 0,926. Với ngưỡng chọn trên dev ở cùng mức che nhầm 3,7\% ô sạch, bộ mới phát hiện thêm 5 ô có gạch trên dev. Trên tập test, tỉ lệ phát hiện gần như không đổi (342 so với 345 trên 441 ô), trong khi số ô sạch bị che nhầm giảm từ 85 xuống 61 (giảm 28\%). Nếu hạ ngưỡng xuống 0,875, bộ mới phát hiện được 79,8\% ô có gạch với 3,9\% ô sạch bị che nhầm, tức tốt hơn bộ cũ ở cả hai chỉ số.
+
+\begin{table}[htbp]
+\centering
+\caption{Bộ phát hiện nét gạch trước và sau khi huấn luyện lại, đánh giá theo ô}
+\label{tab:r-unet2}
+\small
+\begin{tabularx}{\textwidth}{|X|c|c|}
+\hline
+\textbf{Chỉ số} & \textbf{Bộ cũ (cấu hình cuối)} & \textbf{Bộ huấn luyện lại}\\ \hline
+AP mức ô trên dev & 0,914 & \textbf{0,926}\\ \hline
+Ngưỡng điểm cấp ô (chọn trên dev) & 0,885 & 0,925\\ \hline
+Dev: ô có gạch được phát hiện & 106/136 (77,9\%) & \textbf{111/136 (81,6\%)}\\ \hline
+Dev: ô sạch bị che nhầm & 17/455 (3,7\%) & 17/455 (3,7\%)\\ \hline
+Test: ô có gạch được phát hiện & \textbf{345/441 (78,2\%)} & 342/441 (77,6\%)\\ \hline
+Test: ô sạch bị che nhầm & 85/1.799 (4,7\%) & \textbf{61/1.799 (3,4\%)}\\ \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Nhận xét.} Kết quả của E20 cho thấy che nhầm chữ đúng gây hại nhiều hơn bỏ sót một nét gạch, nên việc giảm số ô sạch bị che nhầm là hướng cải thiện có giá trị. Tuy nhiên, đây mới là đánh giá riêng bộ phát hiện; bộ mới chưa được chạy lại trong toàn bộ phương pháp, nên khóa luận không khẳng định mức thay đổi của CER. Ngoài ra, bộ phát hiện tốt hơn không giải quyết được nguyên nhân chính của việc lọt chữ gạch (74/86 ô đã có vùng che nhưng vùng che quá mỏng); hướng xử lý phù hợp là nới vùng che theo chiều dọc để phủ cả thân chữ bị gạch khi nét gạch dài và có độ tin cậy cao.
+
+
+% ---------------------------------------------------------------------
+\section{So sánh với các mô hình OCR mã nguồn mở (E21)}
+\label{sec:r-bench}
+% ---------------------------------------------------------------------
+
+Mục này so sánh ở mức hệ thống: khi đọc từng ô trên cùng ảnh ô của cấu hình cuối, các mô hình nhỏ hơn và chuyên về OCR đạt mức lỗi nào. Thiết lập so sánh và các điểm khác nhau giữa Gemma với các mô hình đối chiếu (dữ liệu tinh chỉnh, vị trí gắn LoRA, đơn vị đọc, tham số giải mã) được trình bày ở Mục~\ref{sec:m-bench} và Bảng~\ref{tab:m-bench-diff}. Bảng~\ref{tab:r-bench} tổng hợp kết quả trên hai tập dev và test, gồm cả hai mô hình Gemini chạy qua phương pháp đề xuất; Hình~\ref{fig:r-bench} so sánh trên tập test.
+
+\begin{table}[htbp]
+\centering
+\caption{CER chuẩn hóa (\%) của các mô hình đối chiếu và cấu hình cuối trên phiếu bài giải}
+\label{tab:r-bench}
+\small
+\begin{tabularx}{\textwidth}{|X|>{\raggedright\arraybackslash}p{2.6cm}|c|c|c|c|}
+\hline
+\textbf{Mô hình} & \textbf{Cách dùng} & \textbf{Dev} & \textbf{Test} & \textbf{Phần chữ (test)} & \textbf{Phần công thức (test)}\\ \hline
+\multirow{2}{=}{Qwen3-VL-8B} & Chưa tinh chỉnh & 16,33 & 19,81$^{*}$ & 18,36 & 41,50\\ \cline{2-6}
+ & Tinh chỉnh LoRA & 10,66 & 13,65 & \textbf{7,68} & 35,14\\ \hline
+\multirow{2}{=}{OCRia-1} & Chưa tinh chỉnh & 22,86 & 24,25 & 23,16 & 44,30\\ \cline{2-6}
+ & Tinh chỉnh LoRA & 8,40 & 11,73 & 10,96 & 30,66\\ \hline
+LightOnOCR-3-1B & Chưa tinh chỉnh & 33,67 & 50,22 & 65,44 & 71,32\\ \hline
+Gemini 3.5 Flash-Lite & Qua phương pháp đề xuất & 9,29 & 11,75 & 14,56 & 45,97\\ \hline
+Gemini 3.1 Flash-Lite & Qua phương pháp đề xuất & 9,02 & 10,76 & 12,20 & 39,73\\ \hline
+Gemma 4 31B & Qua phương pháp đề xuất (cấu hình cuối, có LoRA) & \textbf{7,23} & \textbf{9,40} & 8,04 & \textbf{29,35}\\ \hline
+\multicolumn{6}{|p{0.95\textwidth}|}{\footnotesize $^{*}$ 516/518 trang: hai trang bị lỗi khi suy luận. CER phần chữ và phần công thức được tính bằng cùng một bộ chấm cho mọi mô hình, tách theo cặp dấu \texttt{\$} của nhãn.}\\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{r_bench.pdf}
+\caption{CER chuẩn hóa trên tập test. Ba mô hình mã nguồn mở đọc từng ô, trước và sau tinh chỉnh LoRA (LightOnOCR-3-1B mới có kết quả chưa tinh chỉnh); hai mô hình Gemini và Gemma chạy qua phương pháp đề xuất. Với Gemma, cột chưa tinh chỉnh là baseline gọi trực tiếp mô hình gốc (Mục~\ref{sec:m-baseline})}
+\label{fig:r-bench}
+\end{figure}
+
+\paragraph{Kết quả chính.} Cấu hình cuối với Gemma~4 31B có lỗi thấp nhất trên cả hai tập (dev 7,23\%, test 9,40\%). Tinh chỉnh LoRA giúp hai mô hình nhỏ rất rõ: CER trên test của Qwen3-VL-8B giảm từ 19,81\% xuống 13,65\% (giảm 31\%), của OCRia-1 giảm từ 24,25\% xuống 11,73\% (giảm 52\%). Sau tinh chỉnh, OCRia-1 với khoảng 4 tỉ tham số vượt Qwen3-VL-8B có số tham số gấp đôi, và chỉ kém cấu hình cuối 1,17 điểm trên dev và 2,33 điểm trên test. LightOnOCR-3-1B khi chưa tinh chỉnh có CER 50,22\% trên test, tức gần như không dùng được cho bài toán này. Tách theo loại nội dung, Qwen3-VL-8B sau tinh chỉnh đọc phần chữ tốt nhất (7,68\%, nhỉnh hơn cấu hình cuối 0,36 điểm) nhưng đọc công thức kém nhất trong ba cấu hình tốt (35,14\%); ngược lại, OCRia-1 đọc công thức gần bằng cấu hình cuối (30,66\% so với 29,35\%) nhưng phần chữ kém hơn rõ.
+
+\paragraph{Gemini qua cùng phương pháp.} Khi chạy qua phương pháp đề xuất, \model{gemini-3.1-flash-lite} đạt CER chuẩn hóa 10,76\% trên test (9,02\% trên dev và 8,99\% trên toàn bộ 2.174 trang), còn \model{gemini-3.5-flash-lite} đạt 11,75\% (dev 9,29\%, toàn bộ 10,58\%). Cả hai đều kém cấu hình cuối với Gemma một cách có ý nghĩa thống kê: trên test, chênh lệch là $+1{,}36$ điểm (KTC95\% $[0{,}63;\ 2{,}09]$) và $+2{,}35$ điểm (KTC95\% $[1{,}59;\ 3{,}15]$). Dù không được tinh chỉnh, \model{gemini-3.1-flash-lite} vẫn tốt hơn cả hai mô hình mã nguồn mở đã tinh chỉnh, cho thấy các bước của phương pháp đề xuất mang lại phần lớn lợi ích bất kể mô hình đọc là mô hình nào. Phần chênh lệch còn lại so với Gemma nằm chủ yếu ở phần chữ (12,20\% so với 8,04\%), đúng phần mà tinh chỉnh trên nhãn chép nguyên văn cải thiện mạnh nhất (Mục~\ref{sec:r-ft}). Giống giai đoạn 1, bản 3.1 tốt hơn bản 3.5.
+
+\paragraph{Giải thích từ kiến trúc.} Đối chiếu Bảng~\ref{tab:r-bench} với Bảng~\ref{tab:m-bench-models} cho thấy bốn yếu tố giải thích phần lớn chênh lệch.
+\begin{enumerate}[leftmargin=1.2cm]
+  \item \textbf{Độ phân giải mà mô hình thực sự nhìn thấy.} Ảnh ô có dạng dải dẹt (trung vị khoảng $2.310\times280$ điểm ảnh), trong khi dấu thanh và móc của chữ ``ơ'', ``ư'' chỉ cao vài điểm ảnh. Gemma phóng ô lên khoảng hai lần để dùng hết ngân sách 1.120 token, nên mỗi token chỉ đại diện cho vùng khoảng $24\times24$ điểm ảnh của ảnh gốc; Qwen3-VL và OCRia-1 giữ nguyên kích thước (32 điểm ảnh mỗi token); LightOnOCR thì thu nhỏ \emph{mọi} ô, vì tất cả các ô đều rộng hơn giới hạn 1.540 điểm ảnh, nên mỗi token phải đại diện cho vùng khoảng 42 điểm ảnh và chỉ còn khoảng 385 token cho một ô. Chi tiết của nét chữ bị mất ngay ở đầu vào, trước khi mô hình bắt đầu đọc. Thứ tự về độ chi tiết trùng với thứ tự về độ chính xác, trừ cặp OCRia-1 và Qwen3-VL vốn có cùng độ phân giải.
+  \item \textbf{Quy mô và cách nối phần ngôn ngữ.} Phần ngôn ngữ lớn có tiên nghiệm tiếng Việt mạnh hơn, nhờ đó đoán đúng được chữ viết khó đọc: phần chữ của Gemma (31 tỉ tham số) và Qwen3-VL (8 tỉ) tốt hơn OCRia-1 (4 tỉ). Riêng Qwen3-VL còn đưa đặc trưng từ ba tầng của bộ mã hóa ảnh vào thẳng các lớp đầu của phần ngôn ngữ (DeepStack~\cite{meng2024deepstack}), nên phần ngôn ngữ vẫn tiếp cận được chi tiết nét chữ thay vì chỉ nhận đặc trưng đã tóm gọn ở tầng cuối; đây là lý do hợp lý cho việc Qwen3-VL đọc phần chữ tốt nhất dù chỉ có khoảng 657 token mỗi ô. LightOnOCR có phần ngôn ngữ chỉ khoảng 0,6 tỉ tham số và được huấn luyện chủ yếu trên tài liệu in, nên khi ảnh đã mờ thì không có đủ tri thức ngôn ngữ để bù lại.
+  \item \textbf{Miền dữ liệu đã quen.} OCRia-1 được tinh chỉnh chuyên cho việc chuyển tài liệu thành Markdown và LaTeX, nên cách ghi công thức của nó gần với quy ước của nhãn. Tỉ trọng lỗi ``khác cách viết ký hiệu'' của OCRia-1 chỉ là 8,4\%, so với 20,7\% của Qwen3-VL (Mục~\ref{sec:r-errtype}). Đây là lý do khả dĩ để OCRia-1 vượt Qwen3-VL sau tinh chỉnh dù phần ngôn ngữ nhỏ hơn một nửa. Kiểu chú ý tuyến tính của OCRia-1 không phải yếu tố đáng kể ở đây, vì đầu ra của mỗi ô chỉ dài vài chục token.
+  \item \textbf{Đơn vị đọc.} Gemma trong phương pháp đề xuất đọc cả trang trong một lần gọi, nên thấy được bối cảnh bài làm và giữ cách viết nhất quán giữa các câu; đây là một phần lý do Gemma đọc công thức tốt nhất. Cái giá là một loại lỗi mà các mô hình đọc từng ô gần như không gặp: nội dung bị đặt vào sai câu (Mục~\ref{sec:r-errtype}).
+\end{enumerate}
+
+\paragraph{Ý nghĩa.} Phép so sánh xác nhận việc chọn Gemma~4 31B làm mô hình đọc cho phương pháp đề xuất. Đồng thời, OCRia-1 sau tinh chỉnh là phương án thay thế đáng cân nhắc khi tài nguyên hạn chế: mô hình nhỏ hơn khoảng tám lần, chạy được trên một GPU 16\,GB, với mức lỗi cao hơn cấu hình cuối khoảng 25\% trên tập test. Vì phần chênh lệch có một phần do cách tổ chức việc đọc (theo trang hay theo ô), con số này nên được hiểu là so sánh giữa hai \emph{hệ thống} chứ không chỉ giữa hai mô hình. Với LightOnOCR, kết quả chỉ ra rằng ràng buộc lớn nhất là độ phân giải đầu vào; tinh chỉnh ở độ phân giải gốc của ô là bước tiếp theo cần làm trước khi kết luận về mô hình này. Khi chỉ dùng được mô hình qua API, chạy phương pháp đề xuất với \model{gemini-3.1-flash-lite} là phương án tốt nhất trong các phương án đã thử (10,76\% trên test).
+
+% ---------------------------------------------------------------------
+\section{Phân loại lỗi theo nhóm (E22)}
+\label{sec:r-errtype}
+% ---------------------------------------------------------------------
+
+Bảng~\ref{tab:r-errtype} và Hình~\ref{fig:r-errtype} cho biết tỉ trọng của tám nhóm lỗi (định nghĩa ở Mục~\ref{sec:m-bench}) trên tập test, đối với ba cấu hình đọc theo trang qua phương pháp đề xuất (Gemma và hai mô hình Gemini) và hai mô hình mã nguồn mở đọc từng ô sau tinh chỉnh.
+
+\begin{table}[htbp]
+\centering
+\caption{Tỉ trọng các nhóm lỗi trên tập test (\% tổng số ký tự lỗi)}
+\label{tab:r-errtype}
+\small
+\begin{tabularx}{\textwidth}{|X|c|c|c|c|c|}
+\hline
+\textbf{Nhóm lỗi} & \textbf{Gemma} & \textbf{Gemini 3.1} & \textbf{Gemini 3.5} & \textbf{Qwen3-VL} & \textbf{OCRia-1}\\
+ & \multicolumn{3}{c|}{\textbf{qua phương pháp đề xuất}} & \multicolumn{2}{c|}{\textbf{+ LoRA, đọc từng ô}}\\ \hline
+Khác cách viết ký hiệu (không phải đọc sai) & 16,9 & 21,1 & 18,1 & 20,7 & 8,4\\ \hline
+Đọc nhầm chữ tiếng Việt & 17,5 & 13,1 & 12,4 & 13,7 & 19,1\\ \hline
+Bỏ sót đoạn & 12,0 & 11,3 & 15,0 & 12,8 & 12,0\\ \hline
+Thêm đoạn không có trên giấy & 11,1 & 11,3 & 10,4 & 12,2 & 18,2\\ \hline
+Đọc nhầm ký hiệu, tên biến & 11,3 & 8,5 & 9,3 & 11,2 & 11,6\\ \hline
+Chép chữ đã bị gạch xóa & 5,6 & 6,4 & 4,3 & 1,3 & 1,1\\ \hline
+Đặt nội dung vào sai câu & 4,8 & 8,5 & 10,9 & 0,6 & 0,8\\ \hline
+Lỗi lặt vặt khác (dấu câu, chữ số, công thức viết lại) & 20,7 & 19,8 & 19,7 & 27,4 & 28,8\\ \hline
+\textit{Tổng số ký tự lỗi} & \textit{11.334} & \textit{14.774} & \textit{16.798} & \textit{15.736} & \textit{13.465}\\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{r_errtype.pdf}
+\caption{Tỉ trọng các nhóm lỗi trên tập test của năm cấu hình}
+\label{fig:r-errtype}
+\end{figure}
+
+Từ bảng có thể rút ra năm nhận xét.
+
+Thứ nhất, một phần lỗi chỉ là khác cách viết ký hiệu. Nhóm khác cách viết ký hiệu chiếm 16,9\% lỗi của cấu hình cuối, 18,1--21,1\% của hai mô hình Gemini và 20,7\% của Qwen3-VL. Ví dụ điển hình: sinh viên viết hệ phương trình bằng một dấu ngoặc vuông và đạo hàm bằng dấu phẩy trên, nhãn chép đúng như vậy, còn mô hình viết lại bằng \verb|\begin{cases}| và \verb|^{\prime}|. Nội dung đọc ra đúng nhưng vẫn bị tính là lỗi, nên CER chuẩn hóa đánh giá thấp chất lượng đọc thực tế; một bước chuẩn hóa cách viết ký hiệu ở đầu ra, hoặc một độ đo không phạt các cách viết tương đương như CDM, sẽ phản ánh đúng hơn.
+
+Thứ hai, lỗi đọc thật chủ yếu nằm ở chữ khó đọc và ký hiệu dễ nhầm. Nhóm đọc nhầm chữ tiếng Việt chiếm 12,4--19,1\%, nhóm đọc nhầm ký hiệu chiếm 8,5--11,6\% ở cả năm cấu hình. Các cặp nhầm lặp lại nhiều nhất là chữ Hy Lạp với chữ Latinh có hình dạng gần giống khi viết tay ($\lambda$ với $R$, $\beta$ với $B$, $r$ với $v$). Một lần nhầm thường lặp lại suốt ô, vì biến đó xuất hiện nhiều lần trong lời giải, nên một chỗ đọc nhầm có thể sinh ra hàng chục ký tự lỗi.
+
+Thứ ba, mô hình có xu hướng ``làm bài'' thay vì chép. Nhóm thêm đoạn không có trên giấy chiếm 10,4--18,2\%, cao nhất ở OCRia-1. Khi đọc lại các trường hợp này, phần lớn là mô hình tự viết thêm phép tính, ma trận hay câu kết luận mà sinh viên không viết. Hiện tượng này trùng với lỗi ``sửa hộ'' mà Seong và cộng sự~\cite{seong2026vlmsfix} ghi nhận ở các mô hình thị giác -- ngôn ngữ khi đọc bài toán viết tay nhiều dòng, và cũng nhất quán với cách nhìn kênh nhiễu ở Mục~\ref{sec:r-thaoluan}: khi nét chữ không rõ, mô hình dựa vào tri thức về lời giải để ``hoàn thiện'' văn bản.
+
+Thứ tư, hai nhóm lỗi chỉ đáng kể ở các cấu hình đọc theo trang. Chép chữ đã gạch (4,3--6,4\%) và đặt nội dung vào sai câu (4,8--10,9\%) chỉ đáng kể ở ba cấu hình chạy qua phương pháp đề xuất, nơi mô hình đọc cả trang. Ảnh toàn trang gửi kèm vẫn còn chữ bị gạch (việc che cả trên ảnh trang đã thử ở E20 nhưng làm tăng lỗi), và mô hình tự chia nội dung vào các câu, đôi khi dồn chữ ngoài khung vào câu trước hoặc dồn bài của câu sau vào một câu để trống. Hai mô hình đối chiếu đọc các ảnh ô đã che và được ghép câu theo vị trí ô, nên tỉ trọng hai nhóm này dưới 1,5\%. Việc cả Gemma lẫn hai mô hình Gemini đều có hai loại lỗi này cho thấy nguyên nhân nằm ở cách đọc theo trang chứ không ở một mô hình cụ thể.
+
+Thứ năm, lỗi tập trung ở hai đề nặng công thức. Đề tối ưu có ràng buộc (hàm Lagrange, điều kiện KKT) và đề thuật toán PageRank chỉ chiếm 111/518 trang test (21\%), nhưng chiếm 73,0\% số ký tự lỗi của cấu hình cuối, 77,1\% của cả hai mô hình Gemini, 77,1\% của Qwen3-VL và 70,6\% của OCRia-1. Đây là các trang có công thức dài nhiều dòng và nhiều ký hiệu Hy Lạp. Như vậy, cải thiện việc đọc công thức và ký hiệu của đúng hai loại đề này sẽ có tác động lớn hơn nhiều so với cải thiện chung trên toàn bộ dữ liệu.
+
+% ---------------------------------------------------------------------
+\section{RQ5: quy trình đánh giá dưới ràng buộc API}
+\label{sec:r-rq5}
+% ---------------------------------------------------------------------
+
+Quy trình đánh giá của khóa luận ngăn được các kết luận sai có thể xảy ra. Ví dụ rõ nhất: ở v4, nếu tính trang lỗi API là trang đọc sai, thứ hạng giữa \model{gemini-3.1-flash-lite} và Gemma bị \emph{đảo ngược} (26,40\% so với 16,06\%), trong khi trên tập trang thành công chung, 3.1 thực ra tốt hơn rõ (9,68\% so với 12,76\%). Trả lời RQ5: quy trình cần năm cơ chế: (1) phân phối yêu cầu theo hạn mức của từng cặp khóa -- mô hình; (2) ghi kết quả nối tiếp để chạy tiếp được và tách lỗi hạ tầng khỏi lỗi nhận dạng; (3) so sánh trên tập thành công chung; (4) đóng băng nhãn và chấm lại khi đổi nhãn; (5) khóa cấu hình và mã nguồn để kết quả tái lập được.
+
+% ---------------------------------------------------------------------
+\section{Thảo luận}
+\label{sec:r-thaoluan}
+% ---------------------------------------------------------------------
+
+\paragraph{Giải thích kết quả.} Các kết quả nhất quán với cách nhìn kênh nhiễu~\eqref{eq:poe}: khi nét chữ rõ, mô hình đọc theo hình ảnh; khi nét chữ mờ hoặc tắt, mô hình dựa vào tri thức ngôn ngữ và có xu hướng ``sửa hộ''. Điều này giải thích vì sao độ nét là yếu tố quan trọng nhất, vì sao lỗi mặt chữ nhiều hơn lỗi dấu, và vì sao tinh chỉnh trên nhãn chép nguyên văn giảm mạnh lỗi phần chữ.
+
+\paragraph{So sánh với nghiên cứu trước.} OCRBench~\cite{liu2024ocrbench,fu2025ocrbenchv2} nhận định mô hình đa phương thức yếu với chữ viết tay; khóa luận xác nhận điều này cho tiếng Việt và chỉ ra rằng có thể cải thiện đáng kể bằng câu lệnh, chuẩn hóa đầu ra và tinh chỉnh. Kết quả cắt dòng cùng chiều với DAN~\cite{coquenet2023dan}, vốn cho thấy nhận dạng mức trang có thể tốt hơn tách dòng. Việc mức suy luận thấp nhất cho kết quả tốt nhất khớp với Humphries~\cite{humphries2025gemini3}; ký hiệu \texttt{[BLANK]} giải quyết được hiện tượng mô hình viết nội dung vào ô trống mà Yu và cộng sự~\cite{yu2026grading} nêu ra. Khác với Self-Refine~\cite{madaan2023selfrefine}, việc cho mô hình đọc lại không giúp ích trong bài toán chép chữ, vì ô phóng to tách khỏi ngữ cảnh trang khiến mô hình dễ ``điền'' nội dung. Hiện tượng mô hình tự viết thêm phép tính không có trên giấy (Mục~\ref{sec:r-errtype}) trùng với lỗi ``sửa hộ'' mà Seong và cộng sự~\cite{seong2026vlmsfix} mô tả cho bài toán viết tay nhiều dòng; khóa luận cho thấy lỗi này xuất hiện cả ở mô hình chuyên OCR (OCRia-1) chứ không riêng mô hình đa năng.
+
+\paragraph{Hàm ý lý thuyết.} Kết quả cuối củng cố cách nhìn kênh nhiễu theo hai hướng. Thứ nhất, sau khi các thành phần quanh mô hình đã loại gần hết lỗi cấu trúc, 96,8\% ô còn lỗi thuộc chính mô hình đọc, và các ca yếu điển hình là ``sửa hộ'' theo tiên nghiệm ngôn ngữ (thuật ngữ đúng, ký hiệu quen thuộc) chứ không phải mất dấu. Thứ hai, thông tin thị giác được đưa vào câu lệnh (lời nhắc gạch xóa, thẻ \texttt{<del>}) không đổi được hành vi của mô hình đã tinh chỉnh, trong khi thay đổi chính ảnh đầu vào (che vùng gạch) thì có tác dụng; nghĩa là với mô hình đọc chữ, can thiệp vào bằng chứng thị giác hiệu quả hơn can thiệp vào câu lệnh.
+
+\paragraph{Phạm vi áp dụng.} Kết luận áp dụng cho ảnh của hai bộ dữ liệu đã dùng và các phiên bản mô hình tại thời điểm thực nghiệm. Nhãn giai đoạn 2 được lập nháp bằng mô hình rồi được tác giả rà soát thủ công toàn bộ, nhưng chỉ có một người rà soát, nên CER phản ánh mức khớp với nhãn đã đóng băng; kiểm chứng mù các đoạn còn mơ hồ cho thấy sai số nhãn không đổi kết luận trong nhóm phán quyết tin cậy cao, và việc kiểm chứng này cũng do mô hình thực hiện. Kết quả cuối 7,31\% gồm cả các trang train mà mô hình đã học; với người viết mới, mức lỗi tương ứng là 9,40\% (tập test).
+
+\paragraph{Kết chương.} Trên bộ dữ liệu công khai, câu lệnh theo thể loại đưa CER từ 33--37\% ban đầu xuống khoảng 20\%, và ghép đa tỉ lệ giảm mạnh các ca hỏng nặng. Trên phiếu bài giải, các phiên bản pipeline đưa CER xuống 7,75\%; tinh chỉnh LoRA giảm thêm lỗi trên người viết mới; phương pháp đề xuất giảm CER chuẩn hóa 35\% so với baseline gọi trực tiếp mô hình trên tập test. Cấu hình cuối, thêm che vùng gạch bằng U-Net, đạt CER chuẩn hóa 7,31\% trên toàn bộ 2.173 trang có nhãn, giảm 48\% so với baseline (14,11\%), với 64,4\% số trang có CER dưới 5\% và 71,8\% số ô đọc khớp hoàn toàn. Đối chiếu ở mức hệ thống với ba mô hình OCR mã nguồn mở đọc từng ô trên cùng ảnh ô cho thấy cấu hình cuối có lỗi thấp nhất; hai mô hình Gemini chạy qua cùng phương pháp đạt 10,76--11,75\% trên test, OCRia-1 sau tinh chỉnh là phương án mã nguồn mở nhỏ gọn tốt nhất (11,73\%), và độ phân giải ảnh mà mô hình thực sự nhìn thấy là yếu tố kiến trúc quan trọng nhất.

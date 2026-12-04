@@ -1,0 +1,351 @@
+% =====================================================================
+\chapter{CƠ SỞ LÝ THUYẾT VÀ TỔNG QUAN TÀI LIỆU}
+\label{chap:theory}
+% =====================================================================
+
+Chương này xây dựng khung lý thuyết cho khóa luận theo trình tự: các khái niệm cốt lõi (Mục~\ref{sec:khainiem}) và đặc thù tiếng Việt (Mục~\ref{sec:tiengviet}); hệ thống OCR hai giai đoạn mà PaddleOCR là đại diện (Mục~\ref{sec:ocr2stage}); bước chuyển sang mô hình mã hóa -- giải mã và mô hình ngôn ngữ lớn (Mục~\ref{sec:encdec}); cơ chế đọc chữ của mô hình ngôn ngữ lớn đa phương thức (Mục~\ref{sec:vlm}); các chiến lược xử lý ảnh đầu vào (Mục~\ref{sec:chienluoc}) và hệ thống độ đo (Mục~\ref{sec:dodo}). Mục~\ref{sec:related} tổng quan tài liệu theo nhóm chủ đề; Mục~\ref{sec:lt-thietke} chỉ ra lý thuyết dẫn tới giả thuyết và thiết kế nghiên cứu như thế nào.
+
+% ---------------------------------------------------------------------
+\section{Các khái niệm cốt lõi}
+\label{sec:khainiem}
+% ---------------------------------------------------------------------
+
+\begin{dinhnghia}[Nhận dạng chữ viết tay ngoại tuyến]
+Nhận dạng ký tự quang học (OCR) là bài toán chuyển ảnh chứa chữ thành chuỗi ký tự máy tính xử lý được. Khi chữ là chữ viết tay và đầu vào chỉ là ảnh tĩnh (không có quỹ đạo nét bút), bài toán được gọi là nhận dạng chữ viết tay ngoại tuyến (HTR)~\cite{plamondon2000}.
+\end{dinhnghia}
+
+Về mặt xác suất, HTR tìm chuỗi ký tự có xác suất hậu nghiệm lớn nhất khi biết ảnh $I$:
+\begin{equation}
+  \hat{y} = \operatorname*{arg\,max}_{y}\; p(y \mid I) = \operatorname*{arg\,max}_{y}\; p(I\mid y)\,p(y).
+  \label{eq:htr-map}
+\end{equation}
+Thành phần $p(I\mid y)$ đo mức khớp giữa ảnh và chuỗi (\emph{mô hình quang học}), $p(y)$ đo mức hợp lý của chuỗi về ngôn ngữ (\emph{mô hình ngôn ngữ}). Cả chương dùng cách nhìn \emph{kênh nhiễu} này: các phương pháp dưới đây khác nhau ở cách mô hình hóa và kết hợp hai thành phần, và cách kết hợp quyết định dạng lỗi của mỗi phương pháp.
+
+\begin{dinhnghia}[Mô hình ngôn ngữ lớn]
+Mô hình ngôn ngữ lớn (LLM) là mạng Transformer hàng tỉ tham số được huấn luyện dự đoán token tiếp theo trên kho văn bản rất lớn, có khả năng thực hiện nhiệm vụ mới chỉ từ mô tả trong câu lệnh~\cite{brown2020gpt3}.
+\end{dinhnghia}
+
+\begin{dinhnghia}[Mô hình ngôn ngữ lớn đa phương thức]
+Mô hình ngôn ngữ lớn đa phương thức, hay mô hình ngôn ngữ thị giác (VLM), là LLM được nối với một bộ mã hóa ảnh để nhận đầu vào gồm ảnh và văn bản, sinh đầu ra là văn bản~\cite{alayrac2022flamingo,liu2023llava}.
+\end{dinhnghia}
+
+\begin{dinhnghia}[Ảo giác]
+Ảo giác là hiện tượng mô hình sinh nội dung trôi chảy, hợp lý về ngôn ngữ nhưng không có căn cứ trong đầu vào~\cite{ji2023hallucination}. Trong OCR, ảo giác gồm thêm câu không có trong ảnh, “sửa hộ” lỗi chính tả của người viết, lặp một dòng nhiều lần.
+\end{dinhnghia}
+
+% ---------------------------------------------------------------------
+\section{Đặc thù của chữ viết tay tiếng Việt}
+\label{sec:tiengviet}
+% ---------------------------------------------------------------------
+
+Ngoài các khó khăn chung của chữ viết tay (nét chữ biến thiên giữa người viết, ký tự dính liền, dòng chạm nhau, ảnh chụp mờ hoặc thiếu sáng~\cite{plamondon2000}), chữ viết tay tiếng Việt có bốn đặc điểm riêng ảnh hưởng trực tiếp tới thiết kế đánh giá:
+
+\begin{enumerate}
+  \item \textbf{Hệ thống dấu dày đặc:} 12 nguyên âm kết hợp 6 thanh điệu tạo ra 72 dạng chữ thường của nguyên âm, nhiều dạng mang hai dấu (“ệ”, “ở”, “ữ”). Dấu chỉ dài vài điểm ảnh (Hình~\ref{fig:zoom}) nên dễ mất khi mô hình giảm độ phân giải; các cặp hỏi -- ngã, sắc -- huyền, “o” -- “ơ”, “d” -- “đ” rất dễ nhầm; và sai dấu làm đổi nghĩa từ.
+  \item \textbf{Hai cách mã hóa Unicode:} ký tự có dấu có thể ở dạng \emph{dựng sẵn} (“ế” = U+1EBF) hoặc \emph{tổ hợp} (“e” + U+0302 + U+0301). Hai dạng hiển thị giống nhau nhưng là hai chuỗi khác nhau, nên phải chuẩn hóa NFC trước khi so sánh; ngược lại, tách về NFD rồi bỏ dấu kết hợp (và đổi “đ” $\to$ “d”) cho phép đo lỗi không tính dấu (Mục~\ref{sec:dodo}).
+  \item \textbf{Viết rời theo âm tiết:} “học sinh” là hai âm tiết; “từ” theo khoảng trắng thực chất là âm tiết, nên WER phải được định nghĩa rõ đơn vị.
+  \item \textbf{Cấu trúc âm tiết chặt:} tập âm tiết hợp lệ hữu hạn, là tiên nghiệm $p(y)$ mạnh giúp đoán chữ tháu, nhưng cũng là nguồn gốc của xu hướng “chuẩn hóa” chữ sai chính tả.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.28\textwidth}\centering
+  \includegraphics[width=\linewidth]{zoom_page.jpg}\caption{Ảnh gốc $448\times448$}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.68\textwidth}\centering
+  \includegraphics[width=\linewidth]{zoom_crop.png}\caption{Vùng khoanh đỏ ($250\times36$ điểm ảnh) phóng to 4 lần}
+\end{subfigure}
+\caption[Kích thước thực của dấu thanh trong dữ liệu]{Kích thước thực của dấu thanh trong dữ liệu: cụm “vùng biển miền Bắc Việt Nam” cao chưa tới 30 điểm ảnh, các dấu chỉ là những nét dài vài điểm ảnh}
+\label{fig:zoom}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\section{Hệ thống OCR hai giai đoạn và PaddleOCR}
+\label{sec:ocr2stage}
+% ---------------------------------------------------------------------
+
+Hệ thống OCR học sâu phổ biến nhất, tiêu biểu là PaddleOCR~\cite{du2020ppocr,li2022ppocrv3,cui2025paddleocr3}, giải bài toán bằng hai giai đoạn: \emph{phát hiện} các dòng chữ, rồi \emph{nhận dạng} từng dòng (Hình~\ref{fig:ppocr}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{ppocr_framework.png}
+\caption[Hệ thống PP-OCR]{Hệ thống PP-OCR: phát hiện văn bản (DB), nắn và phân loại hướng hộp, nhận dạng văn bản (CRNN)\nguon{Du và cộng sự~\cite{du2020ppocr}}}
+\label{fig:ppocr}
+\end{figure}
+
+\paragraph{Phát hiện bằng nhị phân hóa khả vi (DB).} DB~\cite{liao2020db} dự đoán bản đồ xác suất $P$ và bản đồ ngưỡng $T$ cho từng điểm ảnh, thay phép nhị phân hóa không khả vi bằng $\hat{B}_{i,j} = 1/(1 + e^{-k(P_{i,j} - T_{i,j})})$ với $k = 50$ để học ngưỡng cùng mạng. Để các dòng sát nhau không dính thành khối, nhãn vùng chữ được co vào một khoảng $D = A(1-r^2)/L$ ($A$, $L$ là diện tích và chu vi, $r=0{,}4$), khi suy luận lại được giãn ra. Giãn quá ít sẽ cắt mất dấu thanh, quá nhiều làm dòng chạm nhau.
+
+\paragraph{Nhận dạng dòng bằng CRNN và CTC.} CRNN~\cite{shi2017crnn} dùng CNN biến ảnh dòng thành chuỗi $T$ véc-tơ đặc trưng, LSTM hai chiều~\cite{hochreiter1997lstm} mô hình hóa ngữ cảnh, rồi dự đoán phân phối $\mathbf{y}_t$ trên bảng ký tự mở rộng thêm ký hiệu rỗng $\varnothing$. Hàm mất mát CTC~\cite{graves2006ctc} cộng xác suất mọi đường căn chỉnh $\pi$ ánh xạ về nhãn $\mathbf{l}$ qua phép $\mathcal{B}$ gộp ký tự lặp và xóa $\varnothing$ (ví dụ $\mathcal{B}(\texttt{hh}\varnothing\texttt{oo}\varnothing\texttt{c}) = \texttt{hoc}$):
+\begin{equation}
+  p(\mathbf{l}\mid\mathbf{x}) = \sum_{\pi \in \mathcal{B}^{-1}(\mathbf{l})} \prod_{t=1}^{T} y_t^{\pi_t}.
+  \label{eq:ctc}
+\end{equation}
+Khi giải mã, có thể kết hợp mô hình ngôn ngữ ngoài: $\hat{\mathbf{l}} = \arg\max_{\mathbf{l}} [\log p_{\text{CTC}}(\mathbf{l}\mid\mathbf{x}) + \lambda \log p_{\text{LM}}(\mathbf{l})]$, đúng dạng~\eqref{eq:htr-map} với hai thành phần \emph{tách rời} và trọng số $\lambda$ được chọn tường minh. Các phiên bản sau thay CRNN bằng SVTR~\cite{du2022svtr}, một mô hình thuần thị giác nhanh và chính xác hơn.
+
+\paragraph{Hạn chế với trang viết tay.} Nếu bộ phát hiện tìm đúng mỗi dòng với xác suất $\rho$ và bộ nhận dạng có tỉ lệ lỗi $c$ trên các dòng tìm được, thì xấp xỉ
+\begin{equation}
+  \mathbb{E}[\CER_{\text{trang}}] \approx (1-\rho) + \rho\, c,
+  \label{eq:error-prop}
+\end{equation}
+tức bỏ sót 5\% số dòng đã tạo “sàn” CER 5\% bất kể bộ nhận dạng tốt đến đâu (\emph{sai số lan truyền}). Ngoài ra, bộ nhận dạng chỉ thấy ngữ cảnh trong một dòng và cần dữ liệu viết tay tiếng Việt có nhãn mức dòng để tinh chỉnh.
+
+\paragraph{Liên hệ với đề tài.} Chiến lược cắt dòng của khóa luận (Mục~\ref{sec:chienluoc}) tái hiện đúng kiến trúc hai giai đoạn này nhưng thay cả hai mô-đun bằng mô hình ngôn ngữ lớn; công thức~\eqref{eq:error-prop} là cơ sở của giả thuyết H3.
+
+% ---------------------------------------------------------------------
+\section{Từ mô hình mã hóa -- giải mã tới mô hình ngôn ngữ lớn}
+\label{sec:encdec}
+% ---------------------------------------------------------------------
+
+\paragraph{Transformer và Vision Transformer.} Transformer~\cite{vaswani2017attention} dựa trên phép chú ý
+\[
+  \operatorname{Attention}(Q, K, V) = \operatorname{softmax}\big(QK^{\top}/\sqrt{d_k}\big)\, V,
+\]
+cho mỗi vị trí tổng hợp thông tin từ mọi vị trí khác với chi phí $O(n^2)$ theo độ dài chuỗi. Vision Transformer (ViT)~\cite{dosovitskiy2021vit} chia ảnh $H\times W$ thành $HW/P^2$ mảnh $P\times P$ và coi mỗi mảnh là một token. Ảnh $448\times448$ với $P=14$ cho 1024 mảnh; một dòng chữ cao 14 điểm ảnh, tính cả dấu thanh, chỉ nằm trong \emph{một hàng mảnh}, nên với chữ nhỏ và dày đặc, độ phân giải trở thành nút thắt.
+
+\paragraph{OCR như bài toán sinh chuỗi.} Mô hình mã hóa -- giải mã sinh chuỗi token có điều kiện trên ảnh:
+\begin{equation}
+  p_\theta(y \mid I) = \prod_{t=1}^{L} p_\theta\big(y_t \mid y_{<t},\, \operatorname{Enc}(I)\big).
+  \label{eq:seq2seq}
+\end{equation}
+Bộ giải mã lúc này là một mô hình ngôn ngữ có điều kiện, không cần giả định thứ tự đọc từ trái sang phải trong một dòng như CTC. TrOCR~\cite{li2023trocr} ghép bộ mã hóa ViT với bộ giải mã văn bản đã tiền huấn luyện; DAN~\cite{coquenet2023dan} đọc cả trang không cần phân đoạn dòng; Donut~\cite{kim2022donut} tiền huấn luyện với nhiệm vụ “đọc toàn bộ chữ trong ảnh”, cho thấy năng lực OCR học được như một nhiệm vụ sinh văn bản. Nhược điểm chung là \emph{thiên lệch phơi nhiễm}: một lỗi sớm kéo theo chuỗi lỗi và mô hình có thể rơi vào vòng lặp, như Nougat~\cite{blecher2023nougat} ghi nhận khi đọc trang dài.
+
+\paragraph{Mô hình ngôn ngữ lớn.} LLM học tiên nghiệm $p(y)$ rất mạnh từ hàng nghìn tỉ token~\cite{brown2020gpt3}, sau đó được tinh chỉnh theo chỉ dẫn và học từ phản hồi của con người~\cite{ouyang2022instructgpt}. Giai đoạn tinh chỉnh có hệ quả hai mặt với OCR: mô hình hiểu yêu cầu “chỉ trả về văn bản”, nhưng cũng có xu hướng thêm lời dẫn, định dạng markdown hoặc sửa chính tả của người viết. Nhiều mô hình mới còn có chế độ \emph{suy luận}, sinh token suy nghĩ nội bộ trước khi trả lời~\cite{guo2025deepseekr1}; các token này được tính tiền như token đầu ra.
+
+% ---------------------------------------------------------------------
+\section{Mô hình ngôn ngữ lớn đa phương thức và cơ chế đọc chữ}
+\label{sec:vlm}
+% ---------------------------------------------------------------------
+
+\subsection{Kiến trúc và nguồn gốc năng lực đọc chữ}
+
+Một VLM gồm ba khối (Hình~\ref{fig:vlm-arch}): \emph{bộ mã hóa thị giác} biến ảnh thành chuỗi đặc trưng; \emph{bộ kết nối} chiếu và nén đặc trưng thành $n$ token thị giác $\mathbf{v}$; \emph{LLM} sinh câu trả lời
+\begin{equation}
+  p_\theta(\mathbf{a}\mid \mathbf{v}, \mathbf{q}) = \prod_{t=1}^{L} p_\theta\big(a_t \mid \mathbf{v}, \mathbf{q}, a_{<t}\big),
+  \label{eq:vlm}
+\end{equation}
+với $\mathbf{q}$ là chỉ dẫn hệ thống và câu lệnh. So với~\eqref{eq:seq2seq}, VLM chính là mô hình mã hóa -- giải mã cho OCR, chỉ khác ở chỗ bộ giải mã là LLM đa năng và nhiệm vụ được mô tả bằng câu lệnh.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=1.0cm, fill=gray!8},
+  tok/.style={draw, minimum width=0.42cm, minimum height=0.42cm, inner sep=0pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}]
+\node[box, text width=1.8cm, minimum height=1.4cm] (img) {Ảnh trang\\$H\times W$};
+\node[box, text width=2.0cm, right=1.2cm of img] (patch) {Chia mảnh\\$P\times P$};
+\node[box, text width=2.3cm, right=1.2cm of patch] (enc) {Bộ mã hóa\\thị giác (ViT)};
+\node[box, text width=2.3cm, right=1.2cm of enc] (proj) {Bộ kết nối\\(chiếu + nén)};
+\draw[arr] (img) -- (patch);
+\draw[arr] (patch) -- node[above, font=\footnotesize]{$N$ mảnh} (enc);
+\draw[arr] (enc) -- node[above, font=\footnotesize]{$Z_v$} (proj);
+\begin{scope}[shift={(0.2,-2.1)}]
+  \foreach \k in {0,...,5} \node[tok, fill=blue!20] at (\k*0.46,0) {};
+  \node[font=\footnotesize] at (1.15,-0.5) {token thị giác $\mathbf{v}$};
+  \foreach \k in {0,...,5} \node[tok, fill=orange!25] at (3.2+\k*0.46,0) {};
+  \node[font=\footnotesize] at (4.35,-0.5) {chỉ dẫn + câu lệnh $\mathbf{q}$};
+\end{scope}
+\node[box, text width=3.4cm, minimum height=1.1cm] (llm) at (8.6,-2.1) {Mô hình ngôn ngữ lớn\\(giải mã tự hồi quy)};
+\node[box, text width=3.0cm, right=0.8cm of llm] (out) {“Hôm nay em\\đi học\ldots”};
+\draw[arr] (proj.south) -- ++(0,-0.5) -| (1.35,-1.85);
+\draw[arr] (5.8,-2.1) -- (llm.west);
+\draw[arr] (llm) -- (out);
+\end{tikzpicture}
+\caption{Kiến trúc tổng quát của một mô hình ngôn ngữ lớn đa phương thức}
+\label{fig:vlm-arch}
+\end{figure}
+
+Bộ mã hóa thị giác thường được tiền huấn luyện bằng \emph{học đối sánh} trên hàng trăm triệu cặp ảnh -- chú thích (CLIP~\cite{radford2021clip}, SigLIP~\cite{zhai2023siglip}). Vì nhiều ảnh trên Internet chứa chữ và chú thích thường nhắc lại chính chữ đó, bộ mã hóa buộc phải học “đọc”; CLIP đã có năng lực OCR không mẫu đáng kể~\cite{radford2021clip}. Bộ kết nối có thể là phép chiếu tuyến tính hoặc MLP~\cite{liu2023llava,liu2024llava15}, một tập truy vấn học được~\cite{li2023blip2}, hoặc phép gộp các mảnh lân cận; với hệ số gộp $s$ mỗi chiều, số token của một ảnh là
+\begin{equation}
+  n = \frac{H}{P}\cdot\frac{W}{P}\cdot\frac{1}{s^2}.
+  \label{eq:ntokens}
+\end{equation}
+Năng lực OCR chủ yếu đến từ \emph{dữ liệu giàu chữ} ở giai đoạn tinh chỉnh theo chỉ dẫn (tài liệu, ảnh chụp màn hình, chữ tổng hợp), mà nhiều bộ được gán nhãn tự động bằng chính OCR chuyên biệt; ví dụ, LLaVAR~\cite{zhang2023llavar} dùng PaddleOCR để trích chữ làm dữ liệu huấn luyện. Chữ viết tay, vốn là điểm yếu của OCR chuyên biệt, vì vậy cũng là dữ liệu hiếm hơn trong kho huấn luyện của VLM.
+
+\subsection{VLM đọc chữ như thế nào}
+\label{sec:vlm-read}
+
+Quá trình VLM chép lại một trang viết tay có thể mô tả qua bốn bước (đây là mô hình giải thích dựa trên kiến trúc và các kết quả đã công bố, không phải mô tả chính xác nội bộ của một mô hình thương mại):
+
+\begin{enumerate}
+  \item \textbf{Từ điểm ảnh tới đặc trưng chữ:} các lớp đầu của bộ mã hóa bắt nét cục bộ; qua tự chú ý, véc-tơ của mỗi mảnh ở lớp sâu mang thông tin về ký tự hoặc cụm ký tự cùng dấu thanh phía trên.
+  \item \textbf{Nén thành token thị giác} theo~\eqref{eq:ntokens}: nếu nén mạnh, dấu thanh có thể mất ngay tại đây và không bước nào sau khôi phục được.
+  \item \textbf{Căn chỉnh ngầm khi giải mã:} để sinh âm tiết tiếp theo, LLM dồn trọng số chú ý vào vùng token thị giác chứa âm tiết đó (Hình~\ref{fig:vlm-read}), tương tự bộ giải mã chú ý trong OCR cổ điển nhưng trên cả trang và không cần nhãn vị trí.
+  \item \textbf{Kết hợp bằng chứng thị giác và tri thức ngôn ngữ:} có thể hình dung (mang tính trực giác) phân phối đầu ra như tích của hai “chuyên gia”
+  \begin{equation}
+    \log p(a_t \mid \mathbf{v}, \mathbf{q}, a_{<t}) \approx \log p_{\text{vis}}(a_t \mid \mathbf{v}) + \log p_{\text{LM}}(a_t \mid a_{<t}) + \text{const},
+    \label{eq:poe}
+  \end{equation}
+  tức đúng dạng~\eqref{eq:htr-map}, nhưng trọng số giữa hai thành phần do mạng tự quyết định chứ không chỉnh được như $\lambda$ ở CTC.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small, arr/.style={-{Stealth[length=2.2mm]}, thick}]
+  \fill[blue!8] (0,0) rectangle (4.8,3.0);
+  \fill[blue!40] (1.2,1.5) rectangle (2.4,2.0);
+  \fill[blue!18] (0.6,1.5) rectangle (1.2,2.0);
+  \fill[blue!18] (2.4,1.5) rectangle (3.0,2.0);
+  \foreach \i in {0,...,8} \draw[gray!70] (\i*0.6,0) -- (\i*0.6,3.0);
+  \foreach \j in {0,...,6} \draw[gray!70] (0,\j*0.5) -- (4.8,\j*0.5);
+  \draw[thick] (0,0) rectangle (4.8,3.0);
+  \node[font=\footnotesize, anchor=east] at (-0.1,1.75) {dòng $k$};
+  \node[font=\footnotesize] at (2.4,-0.4) {token thị giác (lưới mảnh của trang)};
+  \node[draw, rounded corners=2pt, fill=gray!8, align=center, text width=4.2cm, minimum height=1.2cm] (dec) at (9.0,2.3)
+    {LLM đã sinh:\\ “\ldots tôi đi \underline{\ \ \ \ }”};
+  \node[draw, rounded corners=2pt, fill=orange!15, align=center, text width=4.2cm, minimum height=1.0cm] (lm) at (9.0,0.5)
+    {Tri thức ngôn ngữ:\\ “học”, “chợ”, “làm”\ldots};
+  \draw[arr, blue!70!black] (dec.west) -- node[above, font=\footnotesize, sloped]{chú ý} (2.5,1.85);
+  \draw[arr, orange!70!black] (lm.north) -- (dec.south);
+\end{tikzpicture}
+\caption[Minh họa cơ chế đọc chữ của mô hình ngôn ngữ lớn đa phương thức]{Minh họa cơ chế đọc chữ: bộ giải mã chú ý vào vùng ảnh chứa âm tiết cần đọc, đồng thời chịu ảnh hưởng của tri thức ngôn ngữ}
+\label{fig:vlm-read}
+\end{figure}
+
+Theo~\eqref{eq:poe}, khi bằng chứng thị giác rõ, mô hình đọc đúng những gì có trong ảnh. Khi bằng chứng mơ hồ (chữ tháu, dấu bị nén mất, ảnh mờ), tiên nghiệm ngôn ngữ chiếm ưu thế: mô hình \emph{đoán đúng} nếu người viết viết đúng chính tả, \emph{sửa hộ} nếu người viết viết sai, và \emph{bịa} nếu gần như không có bằng chứng. Với cặp hỏi -- ngã (“nghỉ” và “nghĩ”), lựa chọn phần lớn do ngữ cảnh quyết định. Ngoài ra, vì phải tự giữ “con trỏ đọc” qua hàng chục dòng trong một lần sinh~\eqref{eq:vlm}, mô hình có thể nhảy nhầm dòng, dẫn tới \emph{bỏ dòng} hoặc \emph{lặp dòng}.
+
+\subsection{Độ phân giải, định vị và mô hình được sử dụng}
+
+\paragraph{Độ phân giải.} Số token thị giác quyết định chi phí, nên mỗi mô hình cân bằng chi tiết và chi phí theo cách riêng: LLaVA-1.5 co ảnh về $336\times336$ (576 token)~\cite{liu2024llava15}; Monkey~\cite{li2024monkey} và InternVL~\cite{chen2024internvl15} chia ảnh độ phân giải cao thành nhiều ô kèm một ảnh thu nhỏ toàn cảnh; Qwen2-VL~\cite{wang2024qwen2vl} dùng độ phân giải gốc động; Gemma 3~\cite{gemma3} co ảnh về $896\times896$ và nén còn 256 token. Một ước lượng thô là \emph{mật độ ký tự trên mỗi token}: trang 600 ký tự biểu diễn bằng 256 token nghĩa là mỗi token phải mang hơn hai ký tự kèm dấu. Phóng to không thêm thông tin so với điểm ảnh gốc, nhưng có thể giúp bộ mã hóa \emph{khai thác} tốt hơn thông tin vốn có.
+
+\paragraph{Định vị.} Tọa độ cũng được sinh dưới dạng token~\cite{chen2022pix2seq}. Gemini trả hộp bao \texttt{box\_2d} dạng $[y_{\min}, x_{\min}, y_{\max}, x_{\max}]$ chuẩn hóa về $0$--$1000$ theo từng chiều~\cite{geminiapi}; với dòng cao 12--28 điểm ảnh, sai số vài phần nghìn đã đủ cắt mất dấu, nên hộp cần được hậu xử lý.
+
+\paragraph{Mô hình và câu lệnh.} Gemini~\cite{gemini2023,gemini2024v15} là họ mô hình đa phương thức nguyên bản, mã nguồn đóng, dùng qua API; bản Flash-Lite tối ưu cho chi phí và độ trễ thấp. Gemma~\cite{gemma3} là họ trọng số mở cùng nền tảng, triển khai được cục bộ. Vì hành vi được điều khiển bằng văn bản, chỉ dẫn hệ thống phải quy định rõ định dạng đầu ra (chỉ văn bản thuần, không lời dẫn) và nguyên tắc trung thực (giữ nguyên lỗi chính tả, không suy đoán chữ không có trong ảnh), và câu lệnh phải giữ nguyên khi so sánh giữa các mô hình.
+
+% ---------------------------------------------------------------------
+\section{Các chiến lược xử lý ảnh đầu vào}
+\label{sec:chienluoc}
+% ---------------------------------------------------------------------
+
+Ba chiến lược được khảo sát (Hình~\ref{fig:strategies}) là ba cách khác nhau để đánh đổi giữa chi tiết, ngữ cảnh và chi phí đã phân tích ở trên.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=1.0cm, text width=2.6cm, fill=gray!8},
+  vlm/.style={draw, rounded corners=2pt, align=center, minimum height=1.0cm, text width=3.4cm, fill=blue!12},
+  ttl/.style={font=\bfseries, anchor=west},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[ttl] at (0,0.95) {(a) Toàn trang (\sFull)};
+\node[box] (a1) at (1.4,0) {Trang};
+\node[vlm] (a2) at (5.8,0) {VLM (1 yêu cầu)};
+\node[box] (a3) at (10.2,0) {Văn bản};
+\draw[arr] (a1) -- (a2); \draw[arr] (a2) -- (a3);
+\node[ttl] at (0,-1.3) {(b) Cắt dòng hai giai đoạn (\sLine)};
+\node[box] (b1) at (1.4,-2.2) {Trang};
+\node[vlm] (b2) at (5.8,-2.2) {VLM phát hiện dòng\\(\texttt{box\_2d})};
+\node[box] (b3) at (10.2,-2.2) {Hậu xử lý hộp,\\cắt $K$ dòng};
+\node[vlm, text width=3.0cm] (b4) at (10.2,-3.9) {VLM $\times K$\\(mỗi dòng 1 yêu cầu)};
+\node[vlm] (b5) at (5.8,-3.9) {Ghép theo thứ tự};
+\node[box] (b6) at (1.4,-3.9) {Văn bản};
+\draw[arr] (b1) -- (b2); \draw[arr] (b2) -- (b3); \draw[arr] (b3) -- (b4);
+\draw[arr] (b4) -- (b5); \draw[arr] (b5) -- (b6);
+\node[ttl] at (0,-5.2) {(c) Ghép đa tỉ lệ (\sTile)};
+\node[box] (c1) at (1.4,-6.1) {Trang +\\$R$ dải phóng to};
+\node[vlm] (c2) at (5.8,-6.1) {VLM\\(1 yêu cầu, $R{+}1$ ảnh)};
+\node[box] (c3) at (10.2,-6.1) {Văn bản};
+\draw[arr] (c1) -- (c2); \draw[arr] (c2) -- (c3);
+\end{tikzpicture}
+\caption{Ba chiến lược xử lý ảnh đầu vào được khảo sát}
+\label{fig:strategies}
+\end{figure}
+
+\paragraph{Toàn trang.} Gửi nguyên ảnh trong một yêu cầu: rẻ nhất, giữ trọn ngữ cảnh, không phụ thuộc phân đoạn; nhưng mô hình phải tự giữ thứ tự mọi dòng và mỗi token thị giác phải mang nhiều ký tự.
+
+\paragraph{Cắt dòng.} Tái hiện kiến trúc hai giai đoạn của PaddleOCR bằng VLM. Hộp bao được lọc, \emph{gộp} khi chồng lấn dọc đủ lớn (hai hộp $[y_0,y_1]$, $[y'_0,y'_1]$ chiều cao $h$, $h'$ là cùng dòng nếu $\min(y_1,y'_1) - \max(y_0,y'_0) > \rho\,\min(h,h')$ với $\rho \approx 0{,}5$), rồi sắp xếp và \emph{nới rộng} theo tỉ lệ chiều cao để không cắt mất dấu. Cách này giảm mạnh mật độ ký tự trên mỗi token và loại bỏ lỗi bỏ/lặp dòng của mô hình, nhưng mất ngữ cảnh giữa các dòng, nhân số yêu cầu lên bằng số dòng (trung vị 16) và chịu sai số lan truyền~\eqref{eq:error-prop}.
+
+\paragraph{Ghép đa tỉ lệ.} Phiên bản “phía người dùng” của kỹ thuật chia ô trong Monkey và InternVL: chia trang thành $R$ phần bằng nhau theo chiều dọc, rồi nới mỗi phần thêm một tỉ lệ $\omega$ chiều cao phần sang các phần bên cạnh, tức dải thứ $i$ ($i = 0,\dots,R-1$) phủ các hàng
+\begin{equation}
+  \Big[\max\!\Big(0,\ \tfrac{iH}{R} - \omega\tfrac{H}{R}\Big),\ \min\!\Big(H,\ \tfrac{(i+1)H}{R} + \omega\tfrac{H}{R}\Big)\Big],
+  \label{eq:tile}
+\end{equation}
+và hai dải kề nhau chồng lên nhau $2\omega H/R$ hàng; sau đó gửi ảnh toàn trang cùng các dải trong \emph{một} yêu cầu. Với $H=448$, $R=2$, $\omega=0{,}15$, hai dải là hàng $0$--$257$ và $191$--$448$, chồng nhau 66 điểm ảnh ($\approx$15\% trang), đủ chứa trọn hai đến ba dòng ở ranh giới. Chiến lược này tăng chi tiết mà vẫn giữ ngữ cảnh, không cần bộ phát hiện dòng; cái giá là token đầu vào tăng và rủi ro đọc lặp ở vùng gối đầu.
+
+% ---------------------------------------------------------------------
+\section{Hệ thống độ đo}
+\label{sec:dodo}
+% ---------------------------------------------------------------------
+
+\begin{dinhnghia}[Tỉ lệ lỗi ký tự]
+Với chuỗi dự đoán $\hat y$ và văn bản chuẩn $y$, khoảng cách Levenshtein $d_{\mathrm{L}}$ là số phép thay thế $S$, chèn $I$, xóa $D$ tối thiểu để biến chuỗi này thành chuỗi kia~\cite{levenshtein1966}, tính bằng quy hoạch động~\cite{wagner1974}. Tỉ lệ lỗi ký tự là $\CER = (S+I+D)/N_{\text{ref}}$, với $N_{\text{ref}}$ là số ký tự của văn bản chuẩn.
+\end{dinhnghia}
+
+\paragraph{Chuẩn hóa.} Cả hai chuỗi đều qua hàm $\nu$: chuẩn hóa NFC, gộp mọi khoảng trắng (kể cả xuống dòng) thành một dấu cách, chuyển chữ thường; dấu thanh và dấu câu được giữ. CER không bị chặn bởi 1 (mô hình bịa dài có thể cho CER rất lớn); tỉ lệ giữa $I$ và $D$ cho biết mô hình hay bịa thêm hay đọc thiếu.
+
+\paragraph{CER không dấu và tỉ lệ lỗi do dấu.} Với $\delta(\cdot)$ là phép bỏ dấu (Mục~\ref{sec:tiengviet}),
+\begin{equation}
+  \CER_{\text{nd}} = \frac{d_{\mathrm{L}}\big(\delta(\nu(\hat y)),\, \delta(\nu(y))\big)}{|\delta(\nu(y))|},
+  \qquad
+  \mathrm{DES} = \max\!\left(0,\ \frac{\CER - \CER_{\text{nd}}}{\CER}\right).
+  \label{eq:des}
+\end{equation}
+DES là phần lỗi biến mất khi bỏ dấu. Ví dụ, “toi di hoc” so với “tôi đi học” có $\CER = 0{,}3$ nhưng $\CER_{\text{nd}} = 0$, nên $\mathrm{DES} = 1$: toàn bộ lỗi là lỗi dấu.
+
+\paragraph{WER mức âm tiết, NED và tổng hợp.} WER được tính trên âm tiết (bỏ dấu câu, tách theo khoảng trắng) để không phụ thuộc bộ tách từ. Khoảng cách chỉnh sửa chuẩn hóa $\NED = d_{\mathrm{L}}(\hat y, y)/\max(|\hat y|, |y|)$~\cite{shi2017rctw} luôn nằm trong $[0,1]$ nên không bị vài mẫu bịa dài chi phối. Số báo cáo chính là CER mức kho~\eqref{eq:cer-corpus}, trong đó mỗi \emph{ký tự} có trọng số như nhau; CER trung bình theo mẫu được báo cáo kèm, vì hai cách có thể chênh rất lớn (một mẫu 1 ký tự sai hoàn toàn và một mẫu 100 ký tự sai 1 ký tự cho trung bình mẫu $0{,}505$ nhưng CER mức kho chỉ $2/101 \approx 0{,}02$).
+
+\paragraph{Dạng thất bại, chi phí, độ bền vững và ràng buộc API.} Mỗi dự đoán được phân loại thành \emph{lỗi API} (lỗi hạ tầng, không tính vào độ đo), \emph{rỗng}, \emph{từ chối}, \emph{ảo giác} (dài hơn 1,5 lần văn bản chuẩn và $\CER > 0{,}5$), \emph{cắt cụt} (ngắn hơn 0,6 lần) hoặc \emph{bình thường}. Chi phí mỗi yêu cầu là $C = [n_{\text{in}}\pi_{\text{in}} + (n_{\text{out}} + n_{\text{think}})\pi_{\text{out}}]/10^6$ với $\pi$ là giá cho một triệu token và $n_{\text{think}}$ là token suy nghĩ; độ trễ báo cáo bằng p50 và p95. Độ bền vững được đánh giá theo phân vị độ nét (phương sai Laplace~\cite{pechpacheco2000}), độ sáng, độ tương phản và bằng các biến thể suy giảm có kiểm soát~\cite{hendrycks2019}. Hạn mức API được tuân thủ theo cửa sổ trượt~\eqref{eq:rpm}; mẫu lỗi hạ tầng được chạy lại, và kết quả chỉ so sánh trên tập chung~\eqref{eq:common}.
+
+% ---------------------------------------------------------------------
+\section{Tổng quan tài liệu}
+\label{sec:related}
+% ---------------------------------------------------------------------
+
+Các công trình liên quan được nhóm theo năm chủ đề; sau mỗi nhóm là nhận xét về điều nhóm đó đã giải quyết và điều còn bỏ ngỏ đối với đề tài.
+
+\paragraph{Nhóm 1: OCR chuyên biệt và HTR tiếng Việt.} Dòng PP-OCR~\cite{du2020ppocr,li2022ppocrv3,cui2025paddleocr3} tối ưu kiến trúc phát hiện -- nhận dạng cho tốc độ và độ chính xác; TrOCR~\cite{li2023trocr} và DAN~\cite{coquenet2023dan} cho thấy mô hình mã hóa -- giải mã đạt độ chính xác cao trên chữ viết tay, DAN còn chứng minh nhận dạng mức trang có thể tốt hơn quy trình phân đoạn -- nhận dạng. Với tiếng Việt, VietOCR~\cite{vietocr} và UIT-HWDB~\cite{nguyen2022uithwdb} cung cấp mô hình và dữ liệu mức từ, mức dòng. \emph{Nhận xét:} nhóm này cho độ chính xác cao nhưng đều cần dữ liệu gán nhãn và huấn luyện; chưa trả lời được mô hình ngôn ngữ lớn dùng không huấn luyện thêm có thay thế được hay không. Kết quả của DAN cũng gợi ý rằng cắt dòng chưa chắc đã có lợi; đây là cơ sở của H3.
+
+\paragraph{Nhóm 2: Đánh giá năng lực đọc chữ của mô hình đa phương thức.} OCRBench~\cite{liu2024ocrbench} và phiên bản mở rộng OCRBench v2~\cite{fu2025ocrbenchv2} đánh giá nhiều mô hình trên nhận dạng chữ, hỏi đáp dựa trên chữ và hiểu tài liệu, và thống nhất ở hai kết luận: mô hình yếu rõ rệt với chữ viết tay, và có xu hướng dựa vào ngữ nghĩa để đoán, phù hợp với phân tích~\eqref{eq:poe}. Song song, các mô hình OCR thế hệ mới như GOT-OCR2.0~\cite{wei2024got} và PaddleOCR-VL~\cite{cui2025paddleocrvl} dùng kiến trúc mã hóa -- giải mã hoặc VLM cỡ nhỏ chuyên cho đọc tài liệu. \emph{Nhận xét:} các bộ đánh giá dùng độ đo mức từ hoặc câu ngắn, không có chữ viết tay tiếng Việt, không tách lỗi dấu và không xét chi phí; đây là khoảng trống 1 và 2 của khóa luận.
+
+\paragraph{Nhóm 3: Kỹ thuật tăng độ phân giải.} LLaVA-1.5~\cite{liu2024llava15}, Monkey~\cite{li2024monkey}, InternVL~\cite{chen2024internvl15} và Qwen2-VL~\cite{wang2024qwen2vl} cùng chỉ ra rằng tăng độ phân giải hiệu dụng (bằng chia ô kèm ảnh toàn cảnh hoặc độ phân giải động) cải thiện rõ các tác vụ cần chi tiết nhỏ như đọc chữ. \emph{Nhận xét:} các kỹ thuật này nằm trong kiến trúc và đòi hỏi huấn luyện lại; với mô hình đóng dùng qua API, người dùng chỉ có thể tác động qua ảnh đầu vào. Khóa luận chuyển ý tưởng chia ô ra phía người dùng thành chiến lược ghép đa tỉ lệ, là cơ sở của H2.
+
+\paragraph{Nhóm 4: Mô hình và dữ liệu đa phương thức cho tiếng Việt.} Vintern-1B~\cite{doan2024vintern} là mô hình đa phương thức cỡ nhỏ tinh chỉnh cho tiếng Việt, trong đó có nhiệm vụ đọc chữ; bộ dữ liệu \nolinkurl{5CD-AI/Viet-Handwriting-flash2}~\cite{viethandwriting} cung cấp ảnh trang viết tay tiếng Việt kèm văn bản chuẩn nhiều dòng. \emph{Nhận xét:} tài nguyên cho tiếng Việt đã có, nhưng chưa có công trình nào dùng chúng để đánh giá có hệ thống các mô hình ngôn ngữ lớn thương mại và mã nguồn mở trên chữ viết tay mức trang.
+
+\paragraph{Nhóm 5: Bài làm viết tay có công thức, gạch xóa và tinh chỉnh tham số hiệu quả.} Với công thức, CoMER~\cite{zhao2022comer} thêm mô-đun bao phủ chú ý để giảm thiếu/lặp ký hiệu; UniMERNet~\cite{wang2024unimernet} xây bộ một triệu công thức đa dạng; MathWriting~\cite{gervais2024mathwriting} cung cấp cặp nét viết -- LaTeX; CDM~\cite{wang2025cdm} chỉ ra chuỗi LaTeX là thước đo kém vì nhiều cách viết tương đương, và đề xuất so khớp ký tự trên ảnh render. Với bài làm của người học, Gold và cộng sự~\cite{gold2023learner} huấn luyện nhận dạng chữ viết tay \emph{giữ nguyên lỗi chính tả} để phản hồi lỗi; Yu và cộng sự~\cite{yu2026grading} đánh giá chấm tự động bài toán viết tay bậc đại học quy mô lớn và ghi nhận mô hình sinh lời giải ở ô trống, mất chữ hợp lệ khi được yêu cầu bỏ chữ gạch. Heil và cộng sự~\cite{heil2021strike} phát hiện và khôi phục chữ bị gạch bằng CycleGAN, trong khi bài toán ở đây cần \emph{bỏ} phần đã hủy. Ở phía nhận dạng dòng, HTR-VT~\cite{li2024htrvt} và HTR-ConvText~\cite{truc2025htrconvtext} (có đánh giá trên dữ liệu viết tay tiếng Việt), SVTRv2~\cite{du2025svtrv2}, hệ thống mã hóa -- giải mã cho chữ viết tay tiếng Việt ngoại tuyến~\cite{le2019vnhtr} và Calamari~\cite{wick2020calamari} là các đối chứng chuyên biệt; WriteViT~\cite{nam2025writevit} sinh chữ viết tay tiếng Việt để tăng dữ liệu; Tarride và cộng sự~\cite{tarride2023crowd} học từ nhiều bản chép nhiễu. Ở phía VLM, Qwen2.5-VL~\cite{bai2025qwen25vl} và DeepSeek-OCR~\cite{wei2025deepseekocr} là các mô hình mở có năng lực đọc tài liệu; LoRA~\cite{hu2022lora} và QLoRA~\cite{dettmers2023qlora} cho phép tinh chỉnh mô hình hàng chục tỉ tham số trên một GPU; Archibald và Martinez~\cite{archibald2025tta} tăng độ chính xác trích xuất của VLM bằng biến đổi ảnh lúc suy luận. Hai kỹ thuật điều khiển VLM không cần huấn luyện cũng liên quan trực tiếp: Set-of-Mark~\cite{yang2023som} vẽ nhãn đánh số lên vùng ảnh để mô hình tham chiếu đúng từng vùng; Self-Refine~\cite{madaan2023selfrefine} cho chính mô hình tự xem lại và sửa đầu ra của mình. \emph{Nhận xét:} các công trình này giải quyết từng mảnh (công thức, gạch xóa, giữ lỗi, tinh chỉnh, điều khiển vùng nhìn), nhưng chưa có công trình nào ghép chúng cho bài làm viết tay tiếng Việt mức trang; đây là khoảng trống 5, cơ sở của H5 và của phương pháp đề xuất (H6).
+
+\begin{table}[htbp]
+\centering
+\caption{So sánh khóa luận với các hướng nghiên cứu liên quan}
+\label{tab:related}
+\small
+\begin{tabularx}{\textwidth}{|p{3.6cm}|*{4}{>{\centering\arraybackslash}X|}}
+\hline
+\textbf{Tiêu chí} & \textbf{OCR chuyên biệt, HTR tiếng Việt~\cite{du2020ppocr,nguyen2022uithwdb}} & \textbf{HTR mức trang~\cite{coquenet2023dan}} & \textbf{Đánh giá mô hình đa phương thức~\cite{liu2024ocrbench,fu2025ocrbenchv2}} & \textbf{Khóa luận}\\ \hline
+Chữ viết tay tiếng Việt & Có & Không & Không & Có\\ \hline
+Nhận dạng mức trang & Qua phát hiện dòng & Có & Hạn chế & Có\\ \hline
+Không cần huấn luyện & Không & Không & Có & Có (GĐ1); LoRA (GĐ2)\\ \hline
+Bài làm có công thức, gạch xóa & Không & Không & Không & Có (GĐ2)\\ \hline
+Tách lỗi dấu thanh & Không & Không & Không & Có\\ \hline
+So sánh chiến lược đầu vào & Không & Một phần & Không & Có (3)\\ \hline
+Chi phí, độ trễ, hạn mức API & Chỉ tốc độ & Không & Không & Có\\ \hline
+VLM kết hợp mô hình nhỏ, truy vết lỗi từng bước & Không & Không & Không & Có (đề xuất)\\ \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Nhận xét chung.} Năm nhóm công trình cho thấy: (i) mô hình ngôn ngữ lớn đa phương thức có năng lực đọc chữ nhưng yếu với chữ viết tay; (ii) độ phân giải hiệu dụng và ngữ cảnh quyết định phần lớn chất lượng đọc; (iii) chưa có phép đo nào dành cho chữ viết tay tiếng Việt mức trang, tách được lỗi dấu và tính tới chi phí sử dụng. Khóa luận nhắm vào khoảng trống (iii), dựa trên hai nhận xét đầu (Bảng~\ref{tab:related}).
+
+% ---------------------------------------------------------------------
+\section{Từ cơ sở lý thuyết đến thiết kế nghiên cứu}
+\label{sec:lt-thietke}
+% ---------------------------------------------------------------------
+
+Bảng~\ref{tab:lt-thietke} tổng hợp cách các lý thuyết đã trình bày dẫn trực tiếp tới giả thuyết và các biến được đo trong thực nghiệm. Theo đó, thiết kế nghiên cứu ở Chương~\ref{chap:method} có: \emph{biến độc lập} là mô hình (3 mức), chiến lược xử lý ảnh (3 mức) và, ở GĐ2, cấu hình pipeline (baseline, các phiên bản v1--v7, LoRA, phương pháp đề xuất); \emph{biến phụ thuộc} là CER mức kho, $\CER_{\text{nd}}$, DES, WER mức âm tiết, NED, tỉ lệ các dạng thất bại, chi phí và độ trễ; \emph{biến phân tích} là số dòng, độ dài văn bản, thể loại, độ nét, độ sáng, độ tương phản; và \emph{biến kiểm soát} là tập ảnh, câu lệnh, chỉ dẫn hệ thống và cấu hình gọi mô hình, được giữ cố định giữa mọi lần so sánh.
+
+\begin{table}[htbp]
+\centering
+\caption{Liên kết giữa cơ sở lý thuyết, giả thuyết và biến đo}
+\label{tab:lt-thietke}
+\small
+\begin{tabularx}{\textwidth}{|X|X|>{\centering\arraybackslash}p{1.2cm}|X|}
+\hline
+\textbf{Cơ sở lý thuyết} & \textbf{Hệ quả dự đoán} & \textbf{Giả thuyết} & \textbf{Biến đo}\\ \hline
+Dấu thanh nhỏ (Hình~\ref{fig:zoom}), bị nén khi mã hóa~\eqref{eq:ntokens}; cặp hỏi -- ngã do tiên nghiệm quyết định~\eqref{eq:poe} & Lỗi dấu chiếm phần đáng kể của tổng lỗi & H1 & CER, $\CER_{\text{nd}}$, DES\\ \hline
+Mật độ ký tự trên token giảm khi phóng to; ảnh toàn cảnh giữ ngữ cảnh (Nhóm 3) & Ghép đa tỉ lệ đọc chính xác hơn toàn trang & H2 & CER, chi phí, token đầu vào\\ \hline
+Sai số lan truyền~\eqref{eq:error-prop}; mất ngữ cảnh; phóng to không thêm thông tin; kết quả của DAN (Nhóm 1) & Cắt dòng không tốt hơn toàn trang nhưng đắt hơn nhiều & H3 & CER, số yêu cầu, chi phí, độ trễ\\ \hline
+Mật độ ký tự trên token tăng theo số dòng; độ nét quyết định bằng chứng thị giác~\eqref{eq:poe} & CER tăng theo số dòng, giảm theo độ nét & H4 & CER theo nhóm số dòng và độ nét\\ \hline
+Tiên nghiệm ngôn ngữ ``sửa hộ'' lỗi người viết~\eqref{eq:poe}; LoRA điều chỉnh bộ giải mã với ít tham số~\cite{hu2022lora} (Nhóm 5) & Tinh chỉnh trên nhãn nguyên văn giảm lỗi trên người viết mới & H5 & CER chuẩn hóa, CER chữ/công thức, CDM\\ \hline
+Bằng chứng thị giác của từng ô tăng khi ô được cắt và chỉ rõ~\eqref{eq:ntokens},~\cite{yang2023som}; lỗi quy ước là lỗi tất định, sửa được bằng luật; tín hiệu ảnh nhỏ bổ sung cho VLM về gạch xóa (E10) & Phương pháp đề xuất (VLM tinh chỉnh + mô hình nhỏ + hậu xử lý) giảm lỗi so với gọi trực tiếp mô hình & H6 & CER chuẩn hóa, CER theo bước, nguyên nhân lỗi còn lại\\ \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Kết chương.} OCR chuyên biệt như PaddleOCR giải bài toán bằng phát hiện và nhận dạng dòng, nhanh nhưng chịu sai số lan truyền và chỉ có ngữ cảnh một dòng. Mô hình mã hóa -- giải mã biến OCR thành bài toán sinh chuỗi; mô hình ngôn ngữ lớn đa phương thức là bước tiếp theo, vừa “nhìn” vào vùng cần đọc vừa dùng tri thức ngôn ngữ để đoán chữ khó. Sự kết hợp này giải thích cả điểm mạnh lẫn các lỗi đặc trưng (sửa hộ, bịa, bỏ/lặp dòng, mất dấu), dẫn trực tiếp tới các giả thuyết H1--H4 và bộ độ đo tách lỗi dấu; tinh chỉnh hạng thấp tác động vào chính sự cân bằng giữa bằng chứng thị giác và tiên nghiệm, dẫn tới H5; kết hợp mô hình đã tinh chỉnh với các thành phần xử lý ảnh, mô hình nhỏ và luật tất định quanh nó là cơ sở của phương pháp đề xuất và H6. Chương~\ref{chap:method} hiện thực các nội dung này.

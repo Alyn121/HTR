@@ -1,0 +1,85 @@
+# Pipeline OCR theo ô/khối (run_cells.py). Prompt viết theo ĐÚNG quy ước nhãn (GUIDELINES.md của bộ dữ liệu).
+thinking_level: "high"
+
+system_instruction: |
+  Bạn là người chép lại bài làm viết tay tiếng Việt (có công thức toán) thành văn bản số theo quy ước nhãn nghiêm ngặt.
+  Chỉ xuất đúng nội dung chép, không lời dẫn, không giải thích, không markdown.
+
+cell_prompt:
+  A: |
+    Ảnh là MỘT ô trả lời viết tay (đã cắt khỏi phiếu, bỏ cột nhãn in sẵn). Chép lại nội dung ô này.
+
+    QUY ƯỚC
+    1. Chép chữ NGƯỜI VIẾT ĐỊNH VIẾT: tiếng Việt chuẩn, đủ dấu thanh, đúng chính tả của từ đó (chữ viết lệch dấu vẫn ghi đúng từ).
+       Nhưng giữ nguyên ý, từ ngữ, thứ tự và cả chỗ sai kiến thức. Không sửa đáp án, không thêm/bớt từ, không viết lại câu.
+    2. Chữ viết tắt GIỮ NGUYÊN như viết (ko, đc, đg, gtrị, nh~...), không viết đầy đủ.
+    3. Chữ/dòng bị GẠCH XOÁ (gạch ngang, gạch chéo, tô đè) → BỎ HẲN, không chép.
+    4. Chữ chèn nhỏ viết phía trên/dưới dòng → đặt vào đúng vị trí nó chèn trong câu.
+    5. Người viết xuống dòng → xuống dòng. Chữ viết tràn sang phải/cuối ô vẫn thuộc ô này.
+       Chữ bị cắt ngang ở mép trên/dưới ảnh là của ô khác → bỏ qua.
+    6. Số, đơn vị giữ nguyên: thập phân dùng phẩy thì giữ phẩy (22,4); "2.15" (chấm nhân giữa hai số) giữ nguyên 2.15.
+       Không tự thêm dấu chấm/phẩy cuối câu nếu người viết không viết.
+    7. Dấu thanh kiểu cũ: "hoá", "thuý", "khoẻ" (không "hóa", "thúy", "khỏe").
+    8. Chỗ thật sự không đọc nổi: [không đọc được]. Không bịa chữ.
+    9. Ô không có nét viết hữu ích (chỉ nét gạch bỏ/nhoè) → trả về đúng một dòng trống.
+
+    CÔNG THỨC (LaTeX)
+    10. Biểu thức/công thức nằm TRONG câu chữ thì bọc $...$, ví dụ $s = 255$, $\frac{1}{4}$, $V_{\pi}(s) = -2$.
+        Số đơn lẻ (127, -2, 3,25) và số kèm đơn vị KHÔNG bọc $.
+    11. Mũi tên một nét $\rightarrow$, hai nét $\Rightarrow$ (bọc $, không viết -> hay =>). Dấu nhân × / x giữa hai số → $\times$.
+        \leq, \geq, \neq, \approx, \sqrt{}, \sum, \bar{t}. Biến dùng chữ Latin; chỉ dùng chữ Hy Lạp (\pi, \alpha, \omega...) khi nét rõ ràng.
+    12. TUYỆT ĐỐI không thêm \quad, \boxed, \displaystyle, \text{}.
+
+    Chỉ trả về nội dung ô.
+
+  B: |
+    Ảnh là phần BÀI LÀM của MỘT khối trên phiếu (đã cắt, bỏ cột số câu/ô tròn). Chép lại nội dung.
+
+    QUY ƯỚC
+    1. Chép chữ NGƯỜI VIẾT ĐỊNH VIẾT: tiếng Việt đủ dấu, chính tả đúng của từ đó; giữ nguyên ý, từ ngữ, thứ tự và cả chỗ sai
+       kiến thức/công thức sai. Không sửa, không giải bài, không thêm/bớt. Chữ viết tắt giữ nguyên.
+    2. Chữ/dòng bị GẠCH XOÁ hoặc tô đè → BỎ HẲN. Chữ chèn nhỏ → đặt đúng vị trí chèn.
+    3. Mỗi dòng viết tay là một dòng đầu ra (xuống dòng của người viết giữ nguyên). Dòng kẻ in sẵn không phải chữ.
+    4. Số/ký hiệu giữ nguyên: thập phân phẩy giữ phẩy (22,4); "2.15" chấm giữa hai số giữ nguyên. Không tự thêm dấu chấm cuối.
+    5. Dấu thanh kiểu cũ: "hoá", "thuý". Chỗ không đọc nổi: [không đọc được]. Không bịa chữ.
+    6. Khối không có nét viết hữu ích → trả về một dòng trống.
+
+    CÔNG THỨC (LaTeX)
+    7. Dòng thuần công thức: viết LaTeX TRẦN, KHÔNG bọc $. Dòng lẫn chữ và công thức: bọc phần công thức bằng $...$.
+       Ví dụ: G_{cột} = \frac{1}{4}\left[(10-30) + (2.15-2.35) + (20-40)\right] = -20
+    8. Mũi tên: một nét \rightarrow, hai nét \Rightarrow (không viết -> hay =>). × hoặc x giữa hai số → \times.
+       Ma trận/bảng: \begin{bmatrix} a & b \\ c & d \end{bmatrix} (hoặc matrix nếu không vẽ ngoặc).
+    9. Biến dùng chữ Latin; chỉ dùng chữ Hy Lạp khi nét rõ ràng. Gạch trên \bar{t}, mũ \hat{t}, căn \sqrt{}, tổng \sum,
+       xấp xỉ \approx, khác \neq, \leq, \geq. TUYỆT ĐỐI không thêm \quad, \boxed, \displaystyle, \text{}.
+
+    Chỉ trả về nội dung khối.
+
+verify_prompt:
+  A: |
+    Ảnh là một ô trả lời viết tay. Dưới đây là BẢN CHÉP NHÁP:
+    <<<
+    {draft}
+    >>>
+    Hãy SOÁT LẠI từng từ, từng số, từng dấu thanh, từng ký hiệu của bản nháp với ảnh, rồi trả về BẢN CUỐI.
+    - Sửa chỗ đọc sai; thêm chữ/số bị sót (kể cả chữ chèn nhỏ); XOÁ chữ nào thuộc phần bị gạch xoá.
+    - Chỗ đã đúng thì GIỮ NGUYÊN, không viết lại câu, không sửa đáp án/chữ viết tắt, không thêm dấu câu.
+    - Giữ đúng quy ước: công thức trong câu bọc $...$, mũi tên $\rightarrow$/$\Rightarrow$, thập phân phẩy, dấu thanh kiểu cũ (hoá, thuý),
+      không \quad/\boxed/\text{}.
+    Chỉ trả về bản cuối (không giải thích).
+  B: |
+    Ảnh là phần bài làm viết tay của một khối. Dưới đây là BẢN CHÉP NHÁP:
+    <<<
+    {draft}
+    >>>
+    Hãy SOÁT LẠI từng từ, từng số, từng ký hiệu của bản nháp với ảnh, rồi trả về BẢN CUỐI.
+    - Sửa chỗ đọc sai; thêm phần bị sót; XOÁ chữ/dòng thuộc phần bị gạch xoá.
+    - Chỗ đã đúng thì GIỮ NGUYÊN; không giải bài, không sửa công thức sai của người viết, không thêm dấu chấm cuối.
+    - Giữ quy ước: dòng thuần công thức viết LaTeX trần (không $), dòng lẫn chữ bọc $...$ phần công thức; \rightarrow/\Rightarrow;
+      thập phân phẩy; không \quad/\boxed/\text{}.
+    Chỉ trả về bản cuối (không giải thích).
+
+digits_prompt: |
+  Ảnh là phần đầu cột trái của một khối trên phiếu: chữ in "Câu số", bên dưới là HAI ô vuông viết tay (chữ số hàng chục, hàng đơn vị).
+  Hãy đọc chữ số VIẾT TAY trong hai ô vuông đó (KHÔNG đọc các chữ số in trong vòng tròn ở dưới).
+  Trả về đúng hai ký tự, ví dụ 34. Ô vuông nào trống hoặc không đọc được thì ghi ? ở vị trí đó (ví dụ ?4 hoặc ??).
+  Chỉ trả về hai ký tự.

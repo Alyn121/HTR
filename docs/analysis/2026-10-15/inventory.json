@@ -1,0 +1,196 @@
+[
+  {
+    "run": "v1/gemini-3.1-flash-lite",
+    "records": 721,
+    "unique": 721,
+    "success": 721,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "v1/gemini-3.5-flash-lite",
+    "records": 721,
+    "unique": 721,
+    "success": 721,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "v1/gemma-4-31b-it",
+    "records": 721,
+    "unique": 721,
+    "success": 638,
+    "errors": {
+      "Max retries (5) exceeded": 83
+    },
+    "unknown_ids": 0
+  },
+  {
+    "run": "v2/gemini-3.1-flash-lite",
+    "records": 721,
+    "unique": 721,
+    "success": 721,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "v2/gemini-3.5-flash-lite",
+    "records": 721,
+    "unique": 721,
+    "success": 721,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "v4/gemini-3.1-flash-lite",
+    "records": 597,
+    "unique": 594,
+    "success": 594,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "v4/gemini-3.5-flash-lite",
+    "records": 545,
+    "unique": 545,
+    "success": 545,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "v4/gemma-4-26b-a4b-it",
+    "records": 60,
+    "unique": 60,
+    "success": 60,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "v4/gemma-4-31b-it",
+    "records": 721,
+    "unique": 721,
+    "success": 694,
+    "errors": {
+      "Max retries (5) exceeded": 27
+    },
+    "unknown_ids": 0
+  },
+  {
+    "run": "exp/31_crops_high",
+    "records": 58,
+    "unique": 58,
+    "success": 53,
+    "errors": {
+      "max_attempts": 5
+    },
+    "unknown_ids": 0
+  },
+  {
+    "run": "exp/35_crops_budget",
+    "records": 60,
+    "unique": 60,
+    "success": 60,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "exp/35_crops_budget_fs",
+    "records": 60,
+    "unique": 60,
+    "success": 60,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "exp/35_crops_high",
+    "records": 60,
+    "unique": 60,
+    "success": 60,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "exp/35_tiling_v1_budget",
+    "records": 60,
+    "unique": 60,
+    "success": 60,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "exp/35_tiling_v1_high",
+    "records": 60,
+    "unique": 60,
+    "success": 55,
+    "errors": {
+      "max_attempts": 5
+    },
+    "unknown_ids": 0
+  },
+  {
+    "run": "exp/gemma26_crops",
+    "records": 60,
+    "unique": 60,
+    "success": 60,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "exp/gemma26_tiling_v1",
+    "records": 60,
+    "unique": 60,
+    "success": 60,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "exp/gemma26_v4_own",
+    "records": 60,
+    "unique": 60,
+    "success": 60,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "exp/gemma31_crops",
+    "records": 60,
+    "unique": 60,
+    "success": 60,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "exp/gemma31_retry_v1",
+    "records": 83,
+    "unique": 83,
+    "success": 75,
+    "errors": {
+      "max_attempts": 8
+    },
+    "unknown_ids": 0
+  },
+  {
+    "run": "exp/ens_3models",
+    "records": 721,
+    "unique": 721,
+    "success": 721,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "exp/ens_4gemini",
+    "records": 721,
+    "unique": 721,
+    "success": 721,
+    "errors": {},
+    "unknown_ids": 0
+  },
+  {
+    "run": "exp/ens_all5",
+    "records": 721,
+    "unique": 721,
+    "success": 721,
+    "errors": {},
+    "unknown_ids": 0
+  }
+]

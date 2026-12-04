@@ -1,0 +1,581 @@
+% =====================================================================
+\chapter{PHƯƠNG PHÁP VÀ HỆ THỐNG ĐÁNH GIÁ}
+\label{chap:method}
+% =====================================================================
+
+Chương này hiện thực thiết kế nghiên cứu đã nêu ở Mục~\ref{sec:lt-thietke}. Mục~\ref{sec:m-tongquan} mô tả tổng thể hai giai đoạn thực nghiệm; Mục~\ref{sec:m-dulieu} trình bày dữ liệu và quy trình xây dựng nhãn; Mục~\ref{sec:m-hethong} mô tả hệ thống suy luận tuân thủ hạn mức API; Mục~\ref{sec:m-gd1} và~\ref{sec:m-gd2} trình bày lần lượt \emph{mọi} phương pháp và phiên bản pipeline đã thử, kể cả các hướng bị dừng; Mục~\ref{sec:m-ft} trình bày tinh chỉnh LoRA; Mục~\ref{sec:m-baseline} định nghĩa baseline; Mục~\ref{sec:m-v8} trình bày phương pháp đề xuất; Mục~\ref{sec:m-bench} trình bày phần đối chiếu với các mô hình OCR mã nguồn mở và cách phân loại lỗi; Mục~\ref{sec:m-dodo}--\ref{sec:m-congcu} trình bày độ đo bổ sung, phương pháp thống kê, biện pháp kiểm soát sai lệch và công cụ.
+
+% ---------------------------------------------------------------------
+\section{Tổng quan thiết kế thực nghiệm}
+\label{sec:m-tongquan}
+% ---------------------------------------------------------------------
+
+Thực nghiệm được tiến hành theo hai giai đoạn nối tiếp, giai đoạn sau kế thừa hạ tầng và bài học của giai đoạn trước.
+
+\begin{itemize}
+  \item \textbf{Giai đoạn 1 (GĐ1, 08--09/2026): văn bản viết tay tự do.} Đánh giá \emph{không huấn luyện thêm} ba mô hình trên bộ dữ liệu công khai Viet-Handwriting~\cite{viethandwriting} và so sánh ba chiến lược đưa ảnh vào mô hình (Mục~\ref{sec:chienluoc}). Giai đoạn này trả lời RQ1--RQ5.
+  \item \textbf{Giai đoạn 2 (GĐ2, 10--11/2026): phiếu bài giải viết tay có công thức.} Chuyển sang miền ứng dụng thực tế: ảnh chụp phiếu bài làm của sinh viên, gồm chữ tiếng Việt xen công thức toán, ô trống, chữ gạch xóa và chữ ngoài khung. Pipeline được cải tiến qua bảy phiên bản (v1--v7), sau đó mô hình mã nguồn mở Gemma~4 được tinh chỉnh bằng QLoRA~\cite{hu2022lora,dettmers2023qlora}; cuối cùng, mô hình tinh chỉnh được đặt vào \textbf{phương pháp đề xuất} của khóa luận và so với baseline gọi trực tiếp mô hình gốc. Giai đoạn này trả lời RQ6 và RQ7.
+\end{itemize}
+
+Bảng~\ref{tab:m-thucnghiem} liệt kê toàn bộ các thực nghiệm. Mỗi thực nghiệm được gắn mã (E1--E23) để tham chiếu ở Chương~\ref{chap:results}.
+
+{\small
+\begin{longtable}{|p{0.8cm}|>{\raggedright\arraybackslash}p{2.6cm}|p{8.0cm}|>{\raggedright\arraybackslash}p{2.6cm}|}
+\caption{Danh mục các thực nghiệm đã tiến hành}\label{tab:m-thucnghiem}\\
+\hline
+\textbf{Mã} & \textbf{Dữ liệu} & \textbf{Nội dung (biến thay đổi)} & \textbf{Trạng thái}\\ \hline
+\endfirsthead
+\multicolumn{4}{l}{\footnotesize\textit{Bảng~\ref{tab:m-thucnghiem} (tiếp)}}\\ \hline
+\textbf{Mã} & \textbf{Dữ liệu} & \textbf{Nội dung (biến thay đổi)} & \textbf{Trạng thái}\\ \hline
+\endhead
+\multicolumn{4}{|l|}{\textit{Giai đoạn 1: Viet-Handwriting}}\\ \hline
+E1 & \texttt{val}, 143 ảnh & 4 mô hình Gemini Flash, một câu lệnh chung & Hoàn tất\\ \hline
+E2 & \texttt{train}, 3.048 ảnh chung & 3 mô hình, 8 câu lệnh theo thể loại, \sFull & Hoàn tất\\ \hline
+E3 & 93 trang & \sLine{} hai giai đoạn (phát hiện dòng + OCR từng dòng) & Dừng sau thử nghiệm\\ \hline
+E4 & 3.000 ảnh chọn lọc & \sTile{} ($R=2$, $\omega=0{,}15$), suy luận \texttt{high} & 1.356--2.428 ảnh/mô hình\\ \hline
+E5 & 3.048 ảnh & Đồng thuận (consensus) giữa các lần đọc đã lưu & Thăm dò, không dùng tiếp\\ \hline
+\multicolumn{4}{|l|}{\textit{Giai đoạn 2: phiếu bài giải}}\\ \hline
+E6 & 721 trang & v1--v4: câu lệnh theo loại phiếu, ghép đa tỉ lệ, cắt ô, ngân sách suy luận & Hoàn tất (GT v1)\\ \hline
+E7 & 721 trang & Xây và đóng băng GT v2, chấm lại mọi dự đoán đã lưu & Hoàn tất\\ \hline
+E8 & 721 trang & v5: phát hiện ô, đọc theo ô, dự phòng 3.1$\to$3.5; hậu xử lý; bộ chặn ô trống; consensus & Hoàn tất\\ \hline
+E9 & 60 + 721 trang & v6: câu lệnh mới, \texttt{[BLANK]}, thẻ \texttt{<del>}; lưới 8 cấu hình trên dev, rồi chạy đủ tập & Hoàn tất\\ \hline
+E10 & 3.343 ô & Học máy cỡ nhỏ: MLP ô trống, bộ gắn cờ gạch xóa & Thăm dò\\ \hline
+E11 & 1.453 trang & Bộ dữ liệu mới, v6 dạng ghép đa tỉ lệ & Một phần\\ \hline
+E12 & 60 trang & Cắt ô linh hoạt theo khối chữ & Không cải thiện\\ \hline
+E13 & 58 trang & Câu lệnh chép chữ ngoài khung & Hoàn tất\\ \hline
+E14 & 1.453 trang & v7: chép lề, sửa đầu ra, gọi lại một lần & 34--1.166 trang/mô hình\\ \hline
+E15 & 2.174 trang (GT v3) & Tinh chỉnh QLoRA Gemma~4 31B; so với zero-shot cùng cấu hình & Hoàn tất\\ \hline
+E16 & 2.173 trang (GT v3) & \textbf{Phương pháp đề xuất} so với baseline gọi trực tiếp mô hình gốc; đo đóng góp từng bước (bật/tắt bước 4) & Hoàn tất\\ \hline
+E17 & 2.174 trang (GT v3) & Tinh chỉnh thêm phần thị giác (LoRA trên bộ mã hóa ảnh) trên nền mô hình của E15, chạy trong phương pháp đề xuất & Dừng ở bước 96/176\\ \hline
+E18 & 2.584 trang (GT v3 + 410 trang chưa nhãn) & Xử lý ảnh truyền thống (cứu trang, lề dưới) và U-Net phát hiện nét gạch; hai cách đưa vùng gạch cho mô hình đọc (khung đỏ, che bằng màu nền) & Hoàn tất; che vùng gạch được chọn làm cấu hình cuối\\ \hline
+E19 & 2.173 trang (GT v3) & \textbf{Cấu hình cuối} trên toàn bộ dữ liệu có nhãn so với baseline; kiểm chứng mù 5.455 đoạn nhãn bất định; phân tích ca mạnh/yếu & Hoàn tất\\ \hline
+E20 & 2.584 trang & Che vùng gạch trên cả ảnh toàn trang (ngoài ảnh từng ô) & Âm tính, không dùng\\ \hline
+\multicolumn{4}{|l|}{\textit{Đối chiếu và phân tích bổ sung}}\\ \hline
+E21 & 650 trang (dev + test) & So sánh với ba mô hình OCR mã nguồn mở (Qwen3-VL-8B, OCRia-1, LightOnOCR-3-1B), đọc từng ô trên cùng ảnh ô của cấu hình cuối, trước và sau tinh chỉnh LoRA (dữ liệu tinh chỉnh khác Gemma, Mục~\ref{sec:m-bench}); hai mô hình Gemini Flash-Lite chạy qua cấu hình cuối & Hoàn tất; LightOnOCR mới có kết quả chưa tinh chỉnh\\ \hline
+E22 & 518 trang test & Phân loại lỗi theo tám nhóm cho cấu hình cuối, hai mô hình Gemini và hai mô hình mã nguồn mở tốt nhất & Hoàn tất\\ \hline
+E23 & 2.838 ô (dev + test) & Huấn luyện lại U-Net phát hiện nét gạch với dữ liệu tổng hợp đa dạng hơn; đánh giá riêng bộ phát hiện & Hoàn tất (chưa chạy lại toàn bộ phương pháp)\\ \hline
+\end{longtable}
+}
+
+% ---------------------------------------------------------------------
+\section{Dữ liệu và nhãn}
+\label{sec:m-dulieu}
+% ---------------------------------------------------------------------
+
+\subsection{Bộ Viet-Handwriting (giai đoạn 1)}
+
+Bộ \nolinkurl{5CD-AI/Viet-Handwriting-flash2}~\cite{viethandwriting} ghép cặp ảnh $448\times448$ với văn bản chuẩn nhiều dòng. Split \texttt{val} (143 ảnh) được dùng cho E1; split \texttt{train} (100.000 ảnh) được dùng từ E2 trở đi. Mỗi ảnh được phân vào một trong tám thể loại bằng luật xét từ đặc trưng nhất trở xuống (luyện chữ, tiếng Anh, hành chính, toán -- khoa học, thơ -- văn vần, bài văn, ghi chú, văn bản chung). Bốn thể loại đầu chiếm 96,5\% dữ liệu (Bảng~\ref{tab:m-theloai}).
+
+\begin{table}[htbp]
+\centering
+\caption{Phân bố thể loại nội dung của Viet-Handwriting}
+\label{tab:m-theloai}
+\small
+\begin{tabular}{|l|r|r|}
+\hline
+\textbf{Thể loại} & \textbf{Số ảnh / 100.000 (\%)} & \textbf{Số ảnh trong tập 3.048}\\ \hline
+Thơ -- văn vần & 39.187 (39,2) & 983\\ \hline
+Toán -- khoa học & 26.525 (26,5) & 847\\ \hline
+Bài văn & 20.982 (21,0) & 715\\ \hline
+Hành chính & 9.865 (9,9) & 395\\ \hline
+Luyện chữ & 1.473 (1,5) & 48\\ \hline
+Ghi chú ($<$80 ký tự) & 804 (0,8) & 28\\ \hline
+Tiếng Anh & 605 (0,6) & 17\\ \hline
+Văn bản chung & 559 (0,6) & 15\\ \hline
+\end{tabular}
+\end{table}
+
+\paragraph{Tập 3.000 ảnh chọn lọc.} Để so sánh chiến lược đầu vào mà không bị chi phối bởi công thức toán và ảnh hỏng, một tập 3.000 ảnh được lấy với tiêu chí công bố trước: văn bản 150--800 ký tự, 6--30 dòng, không chứa công thức, độ nét/sáng/tương phản trên ngưỡng, chỉ gồm ba thể loại bài văn, thơ -- văn vần, luyện chữ.
+
+\paragraph{Kiểm tra chất lượng dữ liệu.} Rà soát 9.632 ảnh có kết quả lưu cho thấy toàn bộ ảnh nguồn có kích thước $448\times448$ (nên không phân tích được theo độ phân giải) và có 45 ảnh trùng mã băm ngoài lần xuất hiện đầu, một số mang nhãn khác nhau. Nhóm \emph{luyện chữ} có nhãn bị cắt ngắn (ví dụ mẫu \#13382: ảnh có hàng chục dòng nhưng nhãn chỉ 61 ký tự), nên số liệu theo nhóm này chỉ được báo cáo kèm cảnh báo.
+
+\subsection{Bộ phiếu bài giải viết tay (giai đoạn 2)}
+
+Dữ liệu GĐ2 là ảnh chụp phiếu trả lời của sinh viên ở nhiều lớp học phần (ký hiệu \texttt{lopNN\_baiMM}: lớp NN, bài MM), gồm hai mẫu phiếu:
+\begin{itemize}
+  \item \textbf{Phiếu A}: dạng bảng, mỗi hàng là một ô có nhãn in sẵn ``Câu 11'', ``Câu 12'', \ldots; sinh viên viết đáp án và lời giải ngắn.
+  \item \textbf{Phiếu B}: gồm các khối xếp dọc; mỗi khối có hai ô vuông ghi \emph{số câu viết tay}, một cột ô tròn tô (OMR) và vùng bài làm tự do, thường dày công thức, ma trận, sơ đồ.
+\end{itemize}
+Hình~\ref{fig:m-phieu} minh họa hai mẫu phiếu. Các khó khăn đặc trưng của dữ liệu đều thấy rõ trên ảnh: công thức nhiều tầng (phân số, chỉ số), chữ và công thức bị gạch bỏ, chữ viết tràn xuống dưới khung bảng, và số câu viết tay trong ô nhỏ ở phiếu B.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}\centering
+  \includegraphics[width=\linewidth]{ds_phieuA.jpg}\caption{Phiếu A: công thức nhiều tầng, một dòng bị gạch bỏ, chữ viết tràn dưới khung}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.49\textwidth}\centering
+  \includegraphics[width=\linewidth]{ds_phieuB.jpg}\caption{Phiếu B: số câu viết tay, cột ô tròn tô và chữ bị gạch}
+\end{subfigure}
+\caption{Hai mẫu phiếu bài giải viết tay trong bộ dữ liệu giai đoạn 2}
+\label{fig:m-phieu}
+\end{figure}
+
+Có hai đợt dữ liệu: bộ thứ nhất 721 trang (590 phiếu A, 131 phiếu B; lớp 01--06) và bộ thứ hai 1.453 trang (lớp 02--24), tổng cộng 2.174 trang, không có ảnh trùng mã băm giữa hai bộ. So với bộ thứ nhất, bộ thứ hai nặng công thức gấp khoảng ba lần (39\% so với 12\% ký tự nhãn nằm trong công thức).
+
+\subsection{Quy trình xây dựng nhãn qua các phiên bản}
+\label{sec:m-gt}
+
+Mọi con số ở GĐ2 phụ thuộc vào nhãn, nên nhãn được xây dựng và quản lý phiên bản như mã nguồn (Bảng~\ref{tab:m-gt}).
+
+\begin{table}[htbp]
+\centering
+\caption{Các phiên bản nhãn của bộ phiếu bài giải}
+\label{tab:m-gt}
+\small
+\begin{tabularx}{\textwidth}{|p{1.5cm}|p{2.0cm}|X|}
+\hline
+\textbf{Phiên bản} & \textbf{Phạm vi} & \textbf{Đặc điểm}\\ \hline
+GT v1 & 721 trang & Nhãn ban đầu dạng chuỗi ``Câu $n$: \ldots''; dùng cho E6.\\ \hline
+GT v2 & 721 trang, 3.343 ô & Rà lại toàn bộ theo ảnh (mô hình GPT đọc ảnh), chép \emph{nguyên văn}: giữ lỗi người viết, số câu sửa tay, bỏ phần bị gạch hủy. Lược đồ JSON theo ô (\texttt{so\_cau}, \texttt{omr}, \texttt{noi\_dung}, \texttt{trong}, \texttt{gach\_xoa}, \texttt{khong\_chac}, \texttt{vung}). 676 ô còn bất định được ghi rõ; đóng băng bằng SHA-256 ngày 16/10/2026.\\ \hline
+GT v2.1 & 721 trang & Bổ sung \emph{phương án đọc khác} cho đoạn bất định từ lượt đọc mù thứ hai; chỉ nhận phương án có bằng chứng ảnh, không nhận theo đa số mô hình.\\ \hline
+Nhãn bộ thứ hai & 1.453 trang & Bản nháp do mô hình đọc ảnh (một hoặc hai lượt), cùng lược đồ, bổ sung vùng chữ ngoài khung; được rà soát thủ công khi hợp nhất vào GT v3.\\ \hline
+GT v3 & 2.174 trang & Hợp nhất hai bộ; toàn bộ nhãn được tác giả rà soát thủ công theo ảnh trước khi đóng băng; chuẩn hóa tất định quy ước LaTeX (luật bọc \texttt{\$}, \texttt{\textbackslash frac}, \texttt{\textbackslash leq}, \texttt{\textbackslash rightarrow}, mũ và chỉ số luôn có ngoặc); chữ tiếng Việt không nằm trong \texttt{\$}. Chia tập \emph{theo lớp} để nét chữ của cùng sinh viên không lộ sang tập kiểm tra.\\ \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Chia tập.} Với GT v3, mỗi lớp nằm trọn trong một tập: train 14 lớp (1.524 trang), dev 2 lớp (132 trang), test 7 lớp (518 trang, chỉ dùng chấm một lần cuối). Ở GĐ2 trước GT v3, cấu hình v6 được chọn trên 60 trang dev cố định và báo cáo riêng 661 trang còn lại. Bảng~\ref{tab:m-mau} mô tả mẫu thực tế của từng tập.
+
+\begin{table}[htbp]
+\centering
+\caption{Mô tả mẫu thực tế của bộ phiếu bài giải theo tập (nhãn GT v3)}
+\label{tab:m-mau}
+\small
+\begin{tabular}{|l|r|r|r|}
+\hline
+\textbf{Đặc điểm} & \textbf{Train} & \textbf{Dev} & \textbf{Test}\\ \hline
+Số lớp (người viết tách biệt) & 14 & 2 & 7\\ \hline
+Số trang (phiếu A / phiếu B) & 1.524 (1.164 / 360) & 132 (132 / 0) & 518 (518 / 0)\\ \hline
+Số ô & 6.045 & 592 & 2.295\\ \hline
+Ký tự nhãn nội dung & 503.663 & 24.678 & 140.233\\ \hline
+Tỉ trọng ký tự nằm trong công thức (\%) & 38,6 & 16,6 & 53,7\\ \hline
+Ô trống / ô có gạch xóa & 655 / 1.402 & 80 / 136 & 408 / 451\\ \hline
+Ô có đoạn nhãn bất định & 2.003 & 168 & 628\\ \hline
+\end{tabular}
+\end{table}
+
+Tập test nặng công thức hơn hẳn train và dev (53,7\% ký tự nằm trong công thức) và chỉ gồm phiếu A, vì phiếu B chỉ có ở các lớp rơi vào train khi chia theo lớp. Số liệu test vì vậy phản ánh trường hợp khó về công thức và không đo được riêng phiếu B.
+
+\paragraph{Căn cứ cỡ mẫu.} Đơn vị độc lập là trang. Cỡ mẫu bị chặn trên bởi số trang có nhãn và yêu cầu chia theo lớp; trong giới hạn đó, tập test được giữ lớn nhất có thể (7 lớp, 518 trang). Thực đo ở E15--E16, với 404--518 trang test, nửa độ rộng KTC95\% bootstrap của chênh lệch CER chuẩn hóa là 0,2--0,9 điểm phần trăm, tức đủ để phát hiện cải thiện từ khoảng 1 điểm trở lên, là mức có ý nghĩa thực tiễn đối với bài toán. Chênh lệch nhỏ hơn (ví dụ giữa hai biến thể của cùng một pipeline) được báo cáo kèm KTC và chỉ kết luận khi khoảng không chứa 0. Tập dev 132 trang chỉ dùng để chọn cấu hình, không để kết luận.
+
+\paragraph{Giới hạn của nhãn.} Nhãn GĐ2 được lập nháp bằng mô hình đọc ảnh, kiểm tra bằng luật tự động, rồi được tác giả rà soát thủ công toàn bộ theo ảnh. Chỉ có một người rà soát, nên khóa luận chưa đo được độ đồng thuận giữa hai người gán nhãn độc lập. CER ở GĐ2 vì vậy đo mức khớp với \emph{tham chiếu đã đóng băng}; những đoạn mà nét chữ vẫn mơ hồ sau khi rà soát được đánh dấu ``không chắc'' và vẫn nằm trong mẫu số (Mục~\ref{sec:m-bias} mô tả cách kiểm chứng riêng các đoạn này).
+
+\paragraph{Quy ước cỡ mẫu theo ô.} Tập test có 2.295 ô theo nhãn, trong đó 451 ô có gạch xóa. Các phân tích theo ô chỉ dùng được những ô có ảnh cắt tương ứng, nên cỡ mẫu được ghi kèm từng bảng: 2.245 ô (442 ô có gạch) là tập dùng để huấn luyện và đánh giá các mô hình nhỏ của bước 2 (Bảng~\ref{tab:m-dl}); 2.240 ô (441 ô có gạch) là các ô do cấu hình cuối cắt ra, dùng để đánh giá U-Net (Bảng~\ref{tab:r-e18-parts} và~\ref{tab:r-unet2}); trong số đó, 2.179 ô (410 ô có gạch) thuộc các trang có số ô cắt được khớp số câu trong nhãn nên có điểm của mô hình gạch xóa ở bước 2, và là tập dùng khi so với bộ phân loại của Heil và cộng sự (Bảng~\ref{tab:r-heil}); 2.247 là số ảnh ô mà cấu hình cuối gửi cho mô hình đọc, gồm cả các ô kéo dài phủ chữ ngoài khung (Bảng~\ref{tab:m-bench-models}).
+
+% ---------------------------------------------------------------------
+\section{Hệ thống suy luận và tái lập}
+\label{sec:m-hethong}
+% ---------------------------------------------------------------------
+
+Hệ thống (Hình~\ref{fig:m-pipeline}) hiện thực các cơ chế mà RQ5 đặt ra.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small, node distance=0.45cm and 0.5cm,
+  b/.style={draw, rounded corners=2pt, align=center, text width=3.1cm, minimum height=0.95cm, fill=gray!8},
+  m/.style={draw, rounded corners=2pt, align=center, text width=3.1cm, minimum height=0.95cm, fill=blue!12},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[b] (a) {Ảnh, nhãn, cấu hình\\(băm SHA-256)};
+\node[b, right=of a] (b) {Bộ định tuyến khóa API\\(cửa sổ trượt 60 s)};
+\node[m, right=of b] (c) {Mô hình\\(Gemini API / vLLM)};
+\node[b, below=of c] (d) {Ghi JSONL nối tiếp\\(raw, token, lỗi)};
+\node[b, left=of d] (e) {Hậu xử lý,\\kiểm tra cấu trúc};
+\node[b, left=of e] (f) {Chấm offline trên\\tập chung};
+\draw[arr] (a) -- (b); \draw[arr] (b) -- (c); \draw[arr] (c) -- (d);
+\draw[arr] (d) -- (e); \draw[arr] (e) -- (f);
+\draw[arr, dashed] (d.south) -- ++(0,-0.45) -| node[pos=0.25, below]{lỗi 429/5xx: chạy bù} (b.south);
+\end{tikzpicture}
+\caption{Kiến trúc hệ thống suy luận và đánh giá}
+\label{fig:m-pipeline}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Định tuyến theo hạn mức.} Mỗi cặp (khóa, mô hình) có một cửa sổ trượt 60 giây~\eqref{eq:rpm}; bộ định tuyến chọn khóa có ít yêu cầu nhất \emph{trong cửa sổ của mô hình đó} và chuyển khóa trước khi chạm ngưỡng. Khi gặp lỗi 429, hệ thống chờ đúng \texttt{RetryInfo.retryDelay} do máy chủ trả về, nếu không có thì bắt đầu từ 5 giây và tăng dần. GĐ1 dùng 17 khóa, GĐ2 dùng 22 khóa; về sau xác định được hạn mức của Gemma tính theo dự án nên mọi khóa dùng chung một hạn mức.
+  \item \textbf{Ghi nối tiếp và chạy tiếp.} Mỗi ảnh xong ghi đúng một dòng JSONL gồm dự đoán thô, số token vào/ra/suy luận, độ trễ, số lần thử và mã lỗi. Lần chạy sau bỏ qua ảnh đã thành công; cỡ mẫu chung tăng dần qua nhiều lần chạy mà không chấm lại.
+  \item \textbf{Tách lỗi hạ tầng.} Lỗi 429/5xx và hết thời gian chờ được ghi là \emph{lỗi API}, không tính vào CER, và được chạy bù có giới hạn số lần. Từ v7, lỗi 429/5xx không làm tiêu hao số lần thử.
+  \item \textbf{Khóa cấu hình bằng manifest.} Từ v5, mỗi thư mục kết quả lưu mã băm của cấu hình, ảnh, nhãn và chính mã nguồn runner; chạy tiếp với mã đã sửa sẽ bị từ chối. Mọi thay đổi về sau đi qua lớp bao bọc pipeline với cờ bật/tắt được ghi lại, không trộn hai chế độ trong một thư mục.
+  \item \textbf{So sánh trên tập chung.} Báo cáo so sánh mô hình chỉ dùng $\mathcal{I}_{\text{common}}$~\eqref{eq:common}; con số trên tập thành công riêng chỉ để tham khảo.
+  \item \textbf{Suy luận tự lưu trữ.} Ở E15, Gemma~4 31B được phục vụ bằng vLLM~\cite{kwon2023vllm} (giao diện tương thích OpenAI) trên GPU A100 80\,GB, lượng tử FP8, ngân sách 1.120 token cho mỗi ảnh; lớp bao thay hàm gọi API bằng hàm gọi máy chủ cục bộ nên câu lệnh và hậu xử lý giữ nguyên.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Các phương pháp ở giai đoạn 1}
+\label{sec:m-gd1}
+% ---------------------------------------------------------------------
+
+\subsection{Đọc nguyên trang với câu lệnh chung và câu lệnh theo thể loại}
+
+E1 gửi mỗi ảnh trong một yêu cầu với một câu lệnh cố định. Từ E2, câu lệnh được chọn theo thể loại (tám câu lệnh); chỉ dẫn hệ thống buộc mô hình chỉ xuất văn bản đọc được, cấm lời dẫn và markdown; câu lệnh toán -- khoa học yêu cầu giữ ký hiệu ở dạng văn bản thô (\texttt{x\^{}2}, \texttt{2/3}), cấm LaTeX. Hai mô hình Gemini dùng \texttt{thinking\_level: low}; \model{gemma-4-31b-it} không hỗ trợ tham số này. Thời gian chờ đặt riêng theo tốc độ thực đo (45/60/300 giây).
+
+\subsection{Cắt dòng hai giai đoạn}
+
+E3 tái hiện kiến trúc phát hiện -- nhận dạng (Hình~\ref{fig:strategies}b) bằng VLM:
+\begin{enumerate}
+  \item \emph{Phát hiện:} mô hình trả danh sách \texttt{box\_2d} chuẩn hóa 0--1000, chạy hai lượt (phát hiện và rà dòng thiếu) với chỉ dẫn hệ thống riêng chỉ xuất JSON (chỉ dẫn OCR ``chỉ xuất văn bản'' mâu thuẫn với yêu cầu trả tọa độ).
+  \item \emph{Hậu xử lý hộp:} lọc hộp quá thấp/quá cao, gộp hộp chồng lấn dọc $>0{,}5$ lần chiều cao (khi mô hình trả hộp theo từ), sắp theo $y$, nới mỗi phía 15\% chiều cao để không cắt mất dấu; quá 80 hộp hoặc một hộp phủ $\geq$85\% ảnh thì quay về đọc nguyên trang.
+  \item \emph{Nhận dạng:} mỗi dòng một yêu cầu; trang chỉ được ghép khi \emph{mọi} dòng thành công, tránh tính dòng thiếu do hạ tầng thành lỗi xóa.
+\end{enumerate}
+
+\subsection{Ghép đa tỉ lệ}
+
+E4 hiện thực~\eqref{eq:tile} với $R=2$, $\omega=0{,}15$, gửi ba ảnh trong một yêu cầu: ảnh toàn trang (bố cục, thứ tự dòng) và hai dải hàng 0--257, 191--448 (chi tiết nét, dấu). Câu lệnh mô tả vai trò từng ảnh, liệt kê các cặp nét dễ nhầm (u--n, o--a, d--đ, ch--nh) và cấm đọc lặp vùng gối đầu. Lượt chạy dùng \texttt{thinking\_level: high} trên tập 3.000 ảnh chọn lọc.
+
+\subsection{Đồng thuận giữa các lần đọc}
+
+E5 phát lại offline các dự đoán đã lưu: với mỗi ảnh có nhiều lần đọc, văn bản được chọn theo đa số sau khi gióng hàng; không dùng nhãn để chọn. Do các lần đọc có thể đến từ cùng một mô hình, sai số của chúng có tương quan; kết quả chỉ mang tính thăm dò.
+
+% ---------------------------------------------------------------------
+\section{Các phiên bản pipeline ở giai đoạn 2}
+\label{sec:m-gd2}
+% ---------------------------------------------------------------------
+
+Bảng~\ref{tab:m-versions} tóm tắt bảy phiên bản; chi tiết ở các mục sau. Nguyên tắc xuyên suốt: mỗi phiên bản được sinh từ phân tích lỗi của phiên bản trước, và mọi quyết định chọn cấu hình chỉ dựa trên tập dev.
+
+\begin{table}[htbp]
+\centering
+\caption{Các phiên bản pipeline cho phiếu bài giải}
+\label{tab:m-versions}
+\small
+\begin{tabularx}{\textwidth}{|p{1.0cm}|X|X|}
+\hline
+\textbf{Bản} & \textbf{Thay đổi chính} & \textbf{Động cơ (lỗi cần sửa)}\\ \hline
+v1 & Câu lệnh dài riêng cho phiếu A, B; ghép đa tỉ lệ; quy tắc LaTeX, bỏ chữ gạch, ``[không đọc được]'' & Điểm xuất phát; chuyển kinh nghiệm GĐ1\\ \hline
+v2 & Tinh chỉnh câu lệnh: đếm số khối phiếu B trước khi chép; quy ước dấu nhân, mũi tên, chữ Hy Lạp & Thiếu/thừa khối, ký hiệu không nhất quán\\ \hline
+v3 & Thử \model{gemma-4-26b-a4b-it} với ảnh từng ô phóng to & Thử mô hình mở cỡ nhỏ\\ \hline
+v4 & Câu lệnh ngắn ``phân tích kỹ từng nét''; suy luận \texttt{high}; trần suy luận 24.576 token cho 3.5; thêm \model{gemma-4-31b-it}; hậu xử lý gỡ lặp nhóm ô & So sánh ba mô hình; lỗi lặp nguyên nhóm ô\\ \hline
+v5 & Phát hiện ranh giới ô từ ảnh $\to$ gửi toàn trang + từng ô kèm \emph{số ô cụ thể}; dự phòng tiles khi bố cục không tin cậy; chuỗi dự phòng 3.1$\to$3.5; manifest & Thiếu/thừa ô, sai số câu, lỗi hạ tầng\\ \hline
+v6 & Chỉ dẫn hệ thống ``bộ máy OCR, không phải trợ lý viết''; số câu theo chữ viết tay; \texttt{[BLANK]}; bọc chữ gạch bằng \texttt{<del>}; chống lặp; nhiệt độ 0, suy luận \texttt{minimal}, \texttt{media\_resolution: medium} & Bịa nội dung ô trống, tự mở rộng viết tắt, lệch số câu, chi phí suy luận\\ \hline
+v7 & v6 + chép chữ ngoài khung; quy ước hình vẽ/bảng; không bọc \texttt{\$} số đơn lẻ; sửa đầu ra bằng luật trước và sau khi kiểm tra và gọi lại một lần khi đầu ra hỏng & Bỏ sót chữ lề, ``LaTeX hóa'' văn bản, mất tiêu đề ô\\ \hline
+\textbf{Đề xuất} & (Mục~\ref{sec:m-v8}) Một VLM tinh chỉnh; tách ô + vùng ngoài khung; bốn mô hình nhỏ (gạch xóa, ô trống, số câu, độ dài kỳ vọng); câu nhắc động; câu lệnh khớp quy ước GT v3; hậu xử lý tất định có chốt hoàn tác; nhật ký truy vết & Lệch quy ước \texttt{\$}, lọt gạch xóa, sót chữ ngoài khung, không biết lỗi phát sinh ở bước nào\\ \hline
+\end{tabularx}
+\end{table}
+
+Các phiên bản kế thừa nhau như sau. v1--v4 dùng câu lệnh riêng cho phiếu A và phiếu B, giữ nguyên viết tắt và lỗi của người viết, đưa ảnh vào theo cách ghép đa tỉ lệ của giai đoạn 1, và thêm hậu xử lý gỡ các nhóm ô bị lặp. v5 đưa bố cục vào quy trình: các ô được tách bằng xử lý ảnh, mô hình nhận ảnh trang cùng ảnh từng ô và được báo trước số ô; kèm theo là bộ chặn ô trống dựa trên lượng mực và cơ chế đồng thuận giữa các lần đọc. v6 thiết kế lại câu lệnh dựa trên phân tích lỗi (Mục~\ref{sec:r-triage}) và các khuyến nghị đã công bố~\cite{yu2026grading,humphries2025gemini3}: yêu cầu chép đúng từng nét, ký hiệu \texttt{[BLANK]} cho ô trống, đánh dấu chữ gạch xóa bằng thẻ \texttt{<del>} rồi tách ở hậu xử lý, nhiệt độ 0 và mức suy luận thấp nhất; cấu hình được chọn trên 60 trang dev. v7 bổ sung việc chép chữ viết ngoài khung bảng và sửa các đầu ra hỏng (Mục~\ref{sec:r-1026}). Song song, khóa luận thử hai mô hình học máy cỡ nhỏ trên 3.343 ô của bộ thứ nhất (E10: phân loại ô trống và gắn cờ gạch xóa). Đây là thử nghiệm thăm dò trên nhãn GT v2, không có kết quả riêng ở Chương~\ref{chap:results}; hai mô hình được huấn luyện lại trên GT v3 và trở thành mô hình gạch xóa và mô hình ô trống của bước 2 trong phương pháp đề xuất (Bảng~\ref{tab:m-dl}).
+
+% ---------------------------------------------------------------------
+\section{Tinh chỉnh QLoRA cho Gemma 4}
+\label{sec:m-ft}
+% ---------------------------------------------------------------------
+
+Từ 11/2026, nghiên cứu chỉ dùng một mô hình mở là \model{gemma-4-31b-it}~\cite{gemma4}, tự lưu trữ trên Colab. LoRA~\cite{hu2022lora} giữ nguyên trọng số gốc $W_0$ và học cập nhật hạng thấp
+\begin{equation}
+  W = W_0 + \frac{\alpha}{r}\, B A, \qquad B \in \mathbb{R}^{d\times r},\ A \in \mathbb{R}^{r\times k},\ r \ll \min(d,k),
+  \label{eq:lora}
+\end{equation}
+còn QLoRA~\cite{dettmers2023qlora} nạp $W_0$ ở dạng lượng tử 4 bit để vừa bộ nhớ. Cấu hình (Bảng~\ref{tab:m-lora}) được chọn theo đặc điểm dữ liệu: mỗi mẫu có 3.000--7.000 token ảnh nhưng chỉ khoảng 100 token đầu ra, tổng chỉ khoảng 0,2 triệu token có loss, và nhiều trang cùng một đề, nên rủi ro chính là mô hình \emph{học thuộc đáp án của đề}; dung lượng adapter không phải là giới hạn.
+
+\begin{table}[htbp]
+\centering
+\caption{Cấu hình tinh chỉnh QLoRA}
+\label{tab:m-lora}
+\small
+\begin{tabularx}{\textwidth}{|p{3.6cm}|X|}
+\hline
+\textbf{Tham số} & \textbf{Giá trị và lý do}\\ \hline
+Mô hình gốc & \model{gemma-4-31b-it}, nạp 4 bit (36\,GB trên A100 80\,GB)\\ \hline
+Vị trí gắn adapter & Mọi lớp tuyến tính (attention + MLP) của phần ngôn ngữ; phần thị giác giữ nguyên\\ \hline
+$r$ / $\alpha$ / dropout & 16 / 32 / 0\\ \hline
+Tốc độ học & $10^{-4}$, lịch cosine, khởi động 5\%; \texttt{max\_grad\_norm} 1,0; \texttt{weight\_decay} 0,01\\ \hline
+Batch hiệu dụng & 8 (2 trang cùng số ảnh $\times$ tích lũy 4)\\ \hline
+Số epoch & Tối đa 2; đo loss dev mỗi 48 bước, dừng sớm, giữ checkpoint dev tốt nhất\\ \hline
+Ngân sách ảnh & 1.120 token/ảnh, bằng lúc suy luận (mặc định của bộ xử lý là 280, sẽ làm mô hình học trên ảnh mờ hơn); \texttt{MAX\_LEN} 7.680\\ \hline
+Loss & Chỉ tính trên phần trả lời\\ \hline
+Đích & Chuỗi nhãn GT v3, không có chữ gạch, ô trống \texttt{[BLANK]}; câu lệnh v7 giữ nguyên để so sánh công bằng\\ \hline
+Dữ liệu & 1.524 trang train (14 lớp); dev 132 trang\\ \hline
+\end{tabularx}
+\end{table}
+
+Hai lỗi kỹ thuật được phát hiện và sửa trước khi có kết quả cuối: bộ gom dữ liệu mặc định của Unsloth thu ảnh về 512 điểm ảnh và cắt chuỗi ở khoảng 2.000 token, nên được thay bằng bộ gom dùng trực tiếp bộ xử lý của Hugging Face; ảnh cắt được dựng lại trên Colab thay vì đóng gói (giảm gói dữ liệu từ 2,6\,GB xuống 0,7\,GB). Sau huấn luyện, adapter được gộp vào trọng số và phục vụ bằng vLLM FP8 với \emph{đúng} câu lệnh, ảnh và ngân sách token của lượt zero-shot, nên hai cấu hình chỉ khác trọng số.
+
+\paragraph{Tinh chỉnh thêm phần thị giác (E17).} Adapter ở trên chỉ thay đổi phần ngôn ngữ, tức cách mô hình \emph{viết ra} kết quả; bộ mã hóa ảnh vẫn giữ nguyên. Để kiểm tra liệu lỗi đọc còn lại có giảm khi mô hình \emph{nhìn} nét chữ tốt hơn, khóa luận thử tinh chỉnh thêm riêng phần thị giác. Adapter ngôn ngữ của E15 được gộp vào trọng số làm nền; một adapter LoRA mới ($r=16$, $\alpha=32$) được gắn vào toàn bộ lớp tuyến tính của bộ mã hóa ảnh và lớp nối ảnh -- chữ (382 tensor, 11,2 triệu tham số), mọi tham số phần ngôn ngữ bị khóa. Mô hình nền nạp ở bf16, tốc độ học $5\cdot10^{-5}$ theo lịch cosine, batch hiệu dụng 8, đo loss dev mỗi 48 bước. Dữ liệu ưu tiên các trang khó (có gạch xóa hoặc từ 30\% ký tự là công thức) cùng 400 trang có nét gạch tổng hợp, với nhãn không chứa chữ bị gạch. Lượt huấn luyện dự kiến 176 bước (khoảng 10 giờ trên A100) bị ngắt ở khoảng bước 105 do phiên Colab kết thúc; checkpoint cuối cùng được lưu (bước 96, cũng là checkpoint có loss dev thấp nhất) được đánh giá trong phương pháp đề xuất trên cả ba tập. Khi suy luận, adapter được gộp trực tiếp theo công thức~\eqref{eq:lora} vì các lớp chiếu của bộ mã hóa ảnh trong thư viện Transformers được bọc trong một lớp riêng mà thư viện PEFT không nhận.
+
+% ---------------------------------------------------------------------
+\section{Baseline}
+\label{sec:m-baseline}
+% ---------------------------------------------------------------------
+
+Để biết phương pháp đề xuất cải thiện được bao nhiêu, khóa luận so với cách dùng mô hình đơn giản nhất: gọi trực tiếp mô hình \model{gemma-4-31b-it} gốc (chưa tinh chỉnh), mỗi trang gửi một ảnh nguyên trang cùng một câu lệnh ngắn, và lấy nguyên văn bản trả về làm kết quả. Câu lệnh chỉ yêu cầu chép phần viết tay, mỗi câu bắt đầu bằng ``Câu <số>:'' và công thức viết bằng LaTeX, để kết quả chấm được bằng cùng bộ chấm với các cấu hình khác (Phụ lục~\ref{app:prompt}). Baseline không có bất kỳ bước xử lý nào: không tách ô, không ảnh phóng to, không mô hình phụ trợ, không lời nhắc theo trang, không gọi lại và không chuẩn hóa đầu ra.
+
+Baseline được chạy trên toàn bộ 2.174 trang có nhãn, với cùng máy chủ suy luận (vLLM, lượng tử FP8), cùng ngân sách 1.120 token cho mỗi ảnh và nhiệt độ 0 như phương pháp đề xuất, nên hai cấu hình được so trên đúng cùng tập trang. Mô hình gốc chưa từng học trên dữ liệu này, nên với baseline cả ba tập train, dev và test đều là dữ liệu chưa thấy; khi so với phương pháp đề xuất, khóa luận chỉ dùng dev và test.
+
+Baseline này được chọn đơn giản để đo tổng tác dụng của mọi thành phần cộng lại, và vì vậy là một mốc yếu. Nó không có bước tách câu, nên ở nhiều trang đầu ra không ghép được với nhãn theo từng câu (168/518 trang test, Bảng~\ref{tab:r-v8}), và một phần mức giảm lỗi so với baseline đến từ việc sửa cấu trúc đầu ra, chưa phải từ việc đọc tốt hơn.
+
+Ngoài baseline, khóa luận dùng một mốc trung gian là \emph{tinh chỉnh + pipeline v7}: mô hình đã tinh chỉnh LoRA (Mục~\ref{sec:m-ft}) chạy với pipeline v7. So baseline với mốc này cho biết đóng góp của tinh chỉnh cùng câu lệnh và cách gửi ảnh của v7; so mốc này với phương pháp đề xuất cho biết đóng góp riêng của các bước mới. Vì mốc trung gian mạnh hơn baseline nhiều, mọi kết luận về các bước mới ở Chương~\ref{chap:results} đều dựa trên so sánh với mốc này.
+
+% ---------------------------------------------------------------------
+\section{Phương pháp đề xuất}
+\label{sec:m-v8}
+% ---------------------------------------------------------------------
+
+\subsection{Mục tiêu thiết kế}
+
+Phương pháp đề xuất được xây dựng từ phân tích lỗi của các phiên bản trước. Sau khi tinh chỉnh, mô hình Gemma~4 vẫn mắc năm nhóm lỗi chính, liệt kê ở Bảng~\ref{tab:m-v8-rc}. Một phần các lỗi này đến từ thông tin mô hình nhận được: mô hình không biết trang có bao nhiêu ô, không biết ô nào có chữ bị gạch, và câu lệnh của v7 có quy tắc viết công thức khác với quy ước của nhãn. Mục tiêu của phương pháp là bổ sung các thông tin đó và sửa các sai lệch về quy ước, mà không thay mô hình đọc chữ.
+
+Thiết kế tuân theo ba nguyên tắc. Thứ nhất, chỉ dùng một mô hình ngôn ngữ thị giác để đọc chữ, không kết hợp kết quả của nhiều mô hình lớn, để chi phí và cách triển khai giữ đơn giản. Các việc còn lại do khâu xử lý ảnh và các mô hình học máy cỡ nhỏ chạy trên CPU đảm nhận. Thứ hai, không dùng tập test để thiết kế: mọi mô hình nhỏ học trên tập train, mọi ngưỡng được chọn trên tập dev. Thứ ba, mọi bước đều được ghi lại, để khi còn lỗi có thể biết lỗi đó phát sinh ở bước nào.
+
+\begin{table}[htbp]
+\centering
+\caption{Các nhóm lỗi còn lại sau v7 và LoRA, và cách phương pháp đề xuất xử lý}
+\label{tab:m-v8-rc}
+\small
+\begin{tabularx}{\textwidth}{|p{0.7cm}|X|X|}
+\hline
+\textbf{Mã} & \textbf{Lỗi} & \textbf{Cách xử lý}\\ \hline
+RC1 & Đầu ra viết công thức khác quy ước của nhãn, ví dụ không bọc \texttt{\$} cho phép tính số học vì câu lệnh v7 yêu cầu như vậy & Sửa câu lệnh cho khớp quy ước nhãn; chuẩn hóa công thức bằng luật ở bước 5\\ \hline
+RC2 & Chép cả phần chữ học sinh đã gạch xóa (Bảng~\ref{tab:r-lora-err}) & Bước 2 ước lượng ô nào có gạch xóa; bước 3 nhắc mô hình đánh dấu phần gạch xóa ở đúng các ô đó\\ \hline
+RC3 & Bỏ sót chữ viết tràn xuống dưới khung bảng (Mục~\ref{sec:r-1026}) & Bước 1 phát hiện vùng có chữ dưới khung và cắt thành một ô riêng\\ \hline
+RC4 & Sai hoặc thiếu số câu ở phiếu B & Bước 1 cắt vùng ô ghi số câu; bước 2 xác định ô đó có được viết hay không\\ \hline
+RC5 & Đọc nhầm ký hiệu nhỏ, tự viết đầy đủ các từ viết tắt & Gửi kèm ảnh từng ô ở độ phân giải gốc; câu lệnh và bước 5 giữ nguyên danh sách từ viết tắt thường gặp\\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Tổng quan phương pháp}
+
+Hình~\ref{fig:m-v8} trình bày tổng quan phương pháp đề xuất. Mỗi trang phiếu lần lượt đi qua năm bước, trong đó chỉ bước 3 (và bước 4 nếu được bật) gọi mô hình ngôn ngữ thị giác; các bước còn lại chạy trên CPU. Kết quả và thời gian của từng bước được ghi vào nhật ký truy vết.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small, node distance=0.38cm,
+  b/.style={draw, rounded corners=2pt, align=left, text width=11.6cm, minimum height=0.9cm, fill=gray!8, inner sep=4pt},
+  m/.style={b, fill=blue!12},
+  off/.style={b, dashed, fill=white, text=black!60},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[b] (s1) {\textbf{Bước 1. Phân tích bố cục:} tách các ô trả lời trong khung bảng, phát hiện và cắt vùng chữ viết dưới khung, cắt vùng ghi số câu (phiếu B).};
+\node[b, below=of s1] (s2) {\textbf{Bước 2. Ước lượng đặc điểm từng ô:} bốn mô hình nhỏ ước lượng khả năng có gạch xóa, khả năng ô trống, ô số câu có được viết hay không và độ dài văn bản dự kiến.};
+\node[m, below=of s2] (s3) {\textbf{Bước 3. Đọc bằng mô hình ngôn ngữ thị giác:} Gemma~4 31B đã tinh chỉnh nhận ảnh trang, ảnh từng ô, số ô và lời nhắc về các ô cần chú ý.};
+\node[off, below=of s3] (s4) {\textbf{Bước 4. Kiểm tra và đọc lại (không dùng trong cấu hình cuối):} các ô có dấu hiệu đọc sai được phóng to và gửi lại mô hình.};
+\node[b, below=of s4] (s5) {\textbf{Bước 5. Chuẩn hóa đầu ra:} tách phần chữ gạch xóa và ô trống, chuẩn hóa cách viết công thức theo quy ước nhãn, kiểm tra cấu trúc các câu.};
+\node[b, below=of s5] (s6) {\textbf{Nhật ký truy vết:} lưu kết quả của từng ô sau mỗi bước; khi có nhãn, gán cho mỗi lỗi còn lại một nguyên nhân.};
+\foreach \a/\c in {s1/s2, s2/s3, s3/s4, s4/s5, s5/s6} \draw[arr] (\a) -- (\c);
+\end{tikzpicture}
+\caption{Tổng quan phương pháp đề xuất}
+\label{fig:m-v8}
+\end{figure}
+
+\subsection{Chi tiết các bước}
+
+\paragraph{Bước 1. Phân tích bố cục.} Bước này chỉ dùng các phép xử lý ảnh cổ điển trên NumPy, mất khoảng 0,6 giây mỗi trang (Hình~\ref{fig:m-s1}):
+\begin{enumerate}
+  \item \textbf{Nhị phân hóa thích nghi.} Ảnh được chuyển sang ảnh xám và thu nhỏ một nửa; một điểm ảnh là mực khi tối hơn độ sáng trung vị của chính trang đó 10 mức. Ngưỡng theo từng trang giúp xử lý được cả ảnh chụp tối lẫn ảnh quét nhạt.
+  \item \textbf{Dò đường kẻ bằng hồ sơ chiếu theo hàng.} Mặt nạ mực được làm dày $\pm2$ hàng để đường kẻ hơi nghiêng vẫn liền. Với mỗi hàng, tỉ lệ điểm mực được đo riêng ở cột nhãn bên trái (1--8\% bề rộng) và ở vùng nội dung (12--98\%). Hàng là đường kẻ khi cột nhãn gần như kín ($\geq95\%$) và vùng nội dung phủ ít nhất 20\%, vì chữ viết có thể đè lên đường kẻ. Các hàng liền nhau được gộp thành một dải.
+  \item \textbf{Cắt ô và kiểm tra bố cục.} Mỗi ô là vùng giữa hai dải đường kẻ liên tiếp, cao ít nhất 6\% trang; vùng ở mép trên hoặc dưới chỉ được tính là ô khi vạch dọc ngăn cột nhãn kéo dài tới đó. Bố cục chỉ được tin khi tỉ lệ ô cao nhất trên ô thấp nhất không quá 1,6 và số ô đúng với mẫu phiếu (phiếu A: 2 hoặc 5 ô; phiếu B: 2 hoặc 3 ô). Trang không qua kiểm tra được đọc nguyên trang kèm hai dải phóng to như các phiên bản trước, thay vì bị cắt sai.
+  \item \textbf{Phát hiện chữ tràn lề dưới.} Vùng dưới đáy bảng (bỏ 12 điểm ảnh sát đường kẻ và 20 điểm ảnh sát mép giấy) được nhị phân hóa theo nền cục bộ, loại các đường kẻ in sẵn; nếu tỉ lệ mực từ 0,8\% và có ít nhất 8 hàng chứa mực, vùng này được cắt thành một ô ``ngoài khung''.
+  \item \textbf{Vùng số câu của phiếu B.} Hai ô vuông ghi số câu ở góc trên bên trái mỗi khối được cắt riêng, loại viền in sẵn, rồi đo mật độ mực để biết số câu có được viết hay không.
+\end{enumerate}
+Ảnh gửi cho mô hình ở bước 3 là ảnh màu gốc, không bị nhị phân hóa hay khử nhiễu, để giữ đúng dạng ảnh mà mô hình đã thấy khi tinh chỉnh; ảnh nhị phân chỉ dùng cho bước 1 và bước 2.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[t]{\textwidth}\centering
+  \includegraphics[width=0.92\linewidth]{s1_profile.png}
+  \caption{Mặt nạ mực và hồ sơ phủ mực theo hàng; các dải đỏ là đường kẻ được phát hiện}
+\end{subfigure}\\[6pt]
+\begin{subfigure}[t]{\textwidth}\centering
+  \includegraphics[width=0.92\linewidth]{s1_cells.png}
+  \caption{Năm ô được cắt (khung xanh), vạch cột nhãn (tím), vùng dò chữ tràn lề dưới (khung cam) và kết quả kiểm tra bố cục}
+\end{subfigure}
+\caption[Kết quả trung gian của bước 1]{Kết quả trung gian của bước 1 trên trang \texttt{lop14\_bai01\_0014} (tập test)}
+\label{fig:m-s1}
+\end{figure}
+
+\paragraph{Bước 2. Ước lượng đặc điểm từng ô.} Bước này dùng bốn mô hình học máy cỡ nhỏ: ba mạng nơ-ron nông (perceptron nhiều lớp, MLP, hai tầng ẩn) trên đặc trưng hình thái và đặc trưng từ bốn bộ lọc tích chập cố định, và một bộ hồi quy. Cả bốn được cài bằng NumPy và chạy trên CPU trong vài mili-giây mỗi ô:
+\begin{enumerate}
+  \item \textbf{Mô hình phát hiện gạch xóa.} Đầu vào gồm đặc trưng từ các bộ lọc tích chập $3\times3$ theo hướng ngang và chéo, cùng 29 đặc trưng hình thái của nét chữ. Đặc trưng quan trọng nhất là số chữ bị một nét thẳng cắt ngang: dấu gạch phân số chỉ nằm giữa hai hàng và cắt qua nhiều nhất một chữ, còn nét gạch xóa thường cắt qua nhiều chữ liên tiếp. Mạng có hai tầng ẩn ($65\to96\to48\to1$).
+  \item \textbf{Mô hình phát hiện ô trống}, mạng $65\to48\to24\to1$, phân biệt ô thật sự trống với ô có nét mờ hoặc bị gạch toàn bộ.
+  \item \textbf{Mô hình đọc vùng số câu} (chỉ dùng cho phiếu B), mạng $52\to64\to32\to1$, xác định ô ghi số câu có được viết hay để trống.
+  \item \textbf{Mô hình ước lượng độ dài}, dự đoán số ký tự của ô từ lượng mực và khả năng có gạch xóa.
+\end{enumerate}
+Nhãn huấn luyện được lấy từ tập train của GT v3 (các trường ghi chữ gạch xóa, ô trống và nội dung), gồm 5.837 ô train, 591 ô dev và 2.245 ô test. Ngưỡng của mô hình gạch xóa được chọn trên dev sao cho F1 cao nhất mà vẫn phát hiện được ít nhất 72\% số ô có gạch xóa. Ngưỡng của mô hình ô trống là ngưỡng thấp nhất mà không quá một ô có chữ bị coi là trống.
+
+Cách các mô hình ``nhìn'' một ô được minh họa ở Hình~\ref{fig:m-s2}. Mặt nạ mực của ô được mở hình thái theo đoạn thẳng (ngang dài từ 32 điểm ảnh, chéo từ 16 điểm ảnh) để giữ lại các nét dài; nét dài chỉ được coi là gạch qua chữ khi có mực chữ ở cả phía trên lẫn phía dưới, nhờ vậy đường gạch chân và dòng kẻ in sẵn bị loại. Song song, mặt nạ thu nhỏ 1/4 được cho qua bốn bộ lọc tích chập $3\times3$ (ngang, hai hướng chéo, khối mực); trung bình, phân vị 98 và tỉ lệ vượt ngưỡng của mỗi bản đồ đáp ứng cùng lưới $3\times6$ mật độ mực tạo thành 36 đặc trưng, ghép với 29 đặc trưng hình thái thành vector 65 chiều. Bảng~\ref{tab:m-dl} tóm tắt bốn mô hình và độ chính xác của chúng trên tập test.
+
+\begin{table}[htbp]
+\centering
+\caption{Các mô hình nhỏ của bước 2 và kết quả trên 2.245 ô test}
+\label{tab:m-dl}
+\small
+\begin{tabularx}{\textwidth}{|p{2.9cm}|X|p{4.3cm}|}
+\hline
+\textbf{Mô hình} & \textbf{Đầu vào và kiến trúc} & \textbf{Kết quả trên test}\\ \hline
+Phát hiện gạch xóa (ConvMLP) & 65 đặc trưng (36 tích chập định hướng + 29 hình thái); MLP $65\to96\to48\to1$, ReLU, ngưỡng 0,5 & Recall 82,4\%, AP 0,705 (hồi quy logistic cũ: AP 0,685); dev: F1 0,66\\ \hline
+Phát hiện ô trống (MLP) & 65 đặc trưng; MLP $65\to48\to24\to1$, ngưỡng an toàn 0,97 & Precision 99,6\% (1 ô báo nhầm), AP 0,972\\ \hline
+Vùng số câu phiếu B (ConvMLP) & 52 đặc trưng tích chập và lưới $4\times4$; $52\to64\to32\to1$ & Không có số liệu: phiếu B chỉ có ở tập train (Bảng~\ref{tab:m-mau})\\ \hline
+Ước lượng độ dài (hồi quy) & Lượng mực, tỉ lệ mực, xác suất gạch xóa, bề rộng vết gạch & RMSE (log số ký tự) 0,73, so với 1,01 của hồi quy tuyến tính cũ\\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[t]{\textwidth}\centering
+  \includegraphics[width=0.95\linewidth]{s2_strike.png}
+  \caption{Ô Câu 11: ảnh gốc, mặt nạ mực, và kết quả mở hình thái (cam: nét dài nhưng không qua chữ, như dòng kẻ in sẵn; đỏ: nét gạch qua chữ)}
+\end{subfigure}\\[4pt]
+\begin{subfigure}[t]{\textwidth}\centering
+  \includegraphics[width=0.95\linewidth]{s2_conv.png}
+  \caption{Bản đồ đáp ứng của bốn bộ lọc tích chập $3\times3$ trên cùng ô}
+\end{subfigure}\\[4pt]
+\begin{subfigure}[t]{\textwidth}\centering
+  \includegraphics[width=0.95\linewidth]{s2_dl.png}
+  \caption{Đầu ra của các mô hình cho năm ô của trang; đường đứt là ngưỡng}
+\end{subfigure}
+\caption[Kết quả trung gian của bước 2]{Kết quả trung gian của bước 2 trên trang \texttt{lop14\_bai01\_0014}. Nhãn ghi nhận chữ gạch xóa ở Câu 11 và Câu 14, đúng hai ô \#1 và \#4 vượt ngưỡng của mô hình gạch xóa}
+\label{fig:m-s2}
+\end{figure}
+
+\paragraph{Bước 3. Đọc bằng mô hình ngôn ngữ thị giác.} Mô hình nhận ảnh toàn trang cùng ảnh từng ô đã cắt, và được báo trước số ô cần chép; khi không xác định được bố cục, chương trình quay về cách gửi ảnh toàn trang kèm hai dải phóng to như các phiên bản trước. Câu lệnh của phương pháp giữ yêu cầu ``chép đúng từng nét, không sửa, không giải bài'' từ v6, đồng thời sửa quy tắc viết công thức cho khớp quy ước của nhãn: mọi biểu thức có phép toán, kể cả phép tính số học, đều đặt trong \texttt{\$}; chữ tiếng Việt không bao giờ nằm trong \texttt{\$}; mỗi ký hiệu chỉ dùng một cách viết LaTeX. Câu lệnh cũng liệt kê các từ viết tắt hay gặp (\emph{đpcm}, \emph{ĐKXĐ}, \emph{tmđk}, \emph{gtrị}, \ldots) để mô hình giữ nguyên.
+
+Điểm mới của bước này là \emph{lời nhắc theo từng trang}, được sinh tự động từ kết quả của bước 2 và nối vào cuối câu lệnh. Ví dụ, khi bước 2 phát hiện ô thứ 2 và thứ 4 có dấu hiệu gạch xóa, câu lệnh có thêm: ``Chú ý đặc biệt ở ô trả lời thứ [\#2, \#4]: có dấu hiệu nét gạch xóa đè lên chữ. Bắt buộc bọc toàn bộ chữ bị gạch hủy trong \texttt{<del>}\ldots\texttt{</del>}''. Mô hình chạy với nhiệt độ 0, độ phân giải ảnh mức trung bình và tối đa ba lần thử khi lỗi.
+
+\paragraph{Bước 4. Kiểm tra và đọc lại.} Bước này dựa trên ý tưởng để mô hình tự xem lại kết quả của mình~\cite{madaan2023selfrefine}. Một ô được đưa vào diện kiểm tra khi có một trong bốn dấu hiệu: bước 2 báo có gạch xóa nhưng kết quả không có đánh dấu gạch xóa; độ dài kết quả chênh nhiều so với độ dài dự kiến; công thức bị lỗi cú pháp; hoặc vùng dưới khung có chữ nhưng kết quả không có phần tương ứng. Các ô này được phóng to, ghép thành một ảnh và gửi lại cho chính mô hình đó. Kết quả mới chỉ thay kết quả cũ khi tốt hơn theo tiêu chí tương ứng, ví dụ có đánh dấu gạch xóa hoặc độ dài gần với dự kiến hơn. Thực nghiệm ở Mục~\ref{sec:r-v8} cho thấy bước này làm tăng lỗi, vì vậy cấu hình cuối cùng của phương pháp không dùng bước 4. Bước này vẫn được mô tả ở đây vì đã được xây dựng và đánh giá.
+
+\paragraph{Bước 5. Chuẩn hóa đầu ra.} Kết quả của mô hình được chuẩn hóa bằng các luật cố định, không dùng nhãn, theo thứ tự: tách phần chữ được đánh dấu gạch xóa và ký hiệu ô trống; đưa các chữ tiếng Việt bị đặt nhầm trong \texttt{\$} ra ngoài; thống nhất cách viết LaTeX (ví dụ \verb|\dfrac| thành \verb|\frac|, \verb|\le| thành \verb|\leq|, \verb|\to| thành \verb|\rightarrow|); đặt \texttt{\$} cho các biểu thức còn thiếu. Mỗi phép biến đổi đều được kiểm tra lại: nếu sau khi biến đổi số dấu \texttt{\$} bị lẻ, ngoặc bị lệch hoặc nội dung chữ thay đổi, dòng đó được giữ nguyên như trước. Nhờ vậy bước này chỉ thay đổi \emph{cách viết}, không thay đổi \emph{nội dung đã đọc}. Cuối cùng, cấu trúc các câu được kiểm tra như ở các phiên bản v4--v7.
+
+\paragraph{Nhật ký truy vết.} Với mỗi trang, chương trình ghi lại thời gian của từng bước và kết quả của từng ô sau mỗi bước. Khi có nhãn, công cụ phân tích tính tỉ lệ lỗi của từng ô sau các bước 3, 4 và 5, rồi gán cho mỗi ô còn lỗi (tỉ lệ lỗi trên 5\%) một nguyên nhân thuộc một bước cụ thể: bỏ sót hoặc gộp nhầm vùng dưới khung (bước 1), bỏ sót gạch xóa (bước 2), mô hình đọc sai chữ, sai công thức, tự thêm nội dung hoặc không đánh dấu gạch xóa dù đã được nhắc (bước 3--4), đọc lại làm hỏng kết quả đúng (bước 4), chuẩn hóa làm kết quả tệ hơn (bước 5). Các phân tích theo bước ở Mục~\ref{sec:r-v8} đều dựa trên nhật ký này.
+
+\subsection{Ví dụ minh họa}
+
+Hình~\ref{fig:m-steps} và Bảng~\ref{tab:m-steps} minh họa phương pháp đề xuất trên một trang thật của tập test (\texttt{lop14\_bai01\_0009}, phiếu A, 5 câu). Ở bước 1, năm ô trả lời được tách đúng theo đường kẻ của bảng và đánh số \#1--\#5; không có chữ viết dưới khung. Ở bước 2, các mô hình nhỏ ghi nhận dấu hiệu nét gạch trên trang, nên bước 3 nhận thêm lời nhắc về chữ gạch xóa. Ở Câu 12 và Câu 13, học sinh viết rồi gạch bỏ một đáp án (``3Q'', ``55'') trước khi viết đáp án đúng. Mô hình đã bỏ đúng phần bị gạch và chỉ giữ ``5 Hành động'' và ``30'', khớp hoàn toàn với nhãn.
+
+Ví dụ này cũng cho thấy vì sao bước 4 bị loại khỏi cấu hình cuối: Câu 13 bị gắn cờ vì kết quả ngắn hơn lượng mực trên ảnh, và khi đọc lại ô phóng to, mô hình chép cả số đã gạch thành ``55 30''. Cổng chấp nhận nhận kết quả này vì độ dài gần với dự kiến hơn, làm một ô đang đúng trở thành sai.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[t]{0.72\textwidth}\centering
+  \includegraphics[width=\linewidth,trim=0 230 0 0,clip]{step_layout.jpg}\caption{Bước 1: các ô được tách và đánh số \#1--\#5}
+\end{subfigure}\\[6pt]
+\begin{subfigure}[t]{\textwidth}\centering
+  \includegraphics[width=\linewidth]{step_cell12.jpg}\\[3pt]
+  \includegraphics[width=\linewidth]{step_cell13.jpg}
+  \caption{Ảnh ô Câu 12 và Câu 13 gửi kèm cho mô hình ở bước 3 (đáp án đầu bị gạch, đáp án đúng viết bên cạnh)}
+\end{subfigure}
+\caption[Phương pháp đề xuất trên một trang thật]{Phương pháp đề xuất trên trang \texttt{lop14\_bai01\_0009}}
+\label{fig:m-steps}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption[Kết quả từng bước trên hai ô có chữ gạch xóa]{Kết quả từng bước trên hai ô có chữ gạch xóa của trang \texttt{lop14\_bai01\_0009}}
+\label{tab:m-steps}
+\small
+\begin{tabularx}{\textwidth}{|p{1.4cm}|X|X|X|X|}
+\hline
+\textbf{Ô} & \textbf{Nhãn} & \textbf{Bước 3 (đọc)} & \textbf{Bước 4 (nếu bật)} & \textbf{Kết quả cuối}\\ \hline
+Câu 12 & 5 Hành động & 5 Hành động & không gắn cờ & \textbf{5 Hành động}\\ \hline
+Câu 13 & 30 & 30 & 55 30 (sai) & \textbf{30}\\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Phần kế thừa và phần mới}
+
+Phương pháp đề xuất kế thừa từ các phiên bản trước: mô hình Gemma~4 đã tinh chỉnh ở E15, cách cắt ô dựa trên đường kẻ (E12), yêu cầu chép nguyên văn và ký hiệu ô trống của v6, khâu kiểm tra cấu trúc của v4--v7, và hạ tầng suy luận, chấm điểm của toàn bộ giai đoạn 2. Phần mới gồm: (1) phát hiện và cắt riêng vùng chữ dưới khung bảng; (2) bốn mô hình học máy cỡ nhỏ ước lượng đặc điểm từng ô; (3) lời nhắc theo từng trang được sinh từ kết quả của các mô hình nhỏ; (4) câu lệnh và khâu chuẩn hóa công thức khớp với quy ước của nhãn, có cơ chế giữ nguyên khi biến đổi không an toàn; (5) nhật ký truy vết cho phép quy từng lỗi về đúng bước gây ra.
+
+\paragraph{Cấu hình cuối.} Kết quả cuối cùng của khóa luận (Mục~\ref{sec:r-final}) dùng phương pháp đề xuất như trên cùng ba bổ sung đã được đánh giá riêng ở E18 (Mục~\ref{sec:r-e18}): (i) \emph{cứu trang}: trang mà bộ tách ô không xử lý được được làm thẳng theo các ô vuông canh trang rồi tách lại; (ii) \emph{kéo dài ô cuối} xuống phủ phần chữ tràn lề dưới; (iii) \emph{che vùng gạch}: một U-Net (bộ mã hóa ResNet18) dự đoán xác suất ``nét gạch'' cho từng điểm ảnh của ô, và ở các ô có điểm cấp ô $\geq 0{,}885$ (ngưỡng chọn trên dev), các khung bao vùng gạch được tô bằng màu nền trong \emph{ảnh từng ô} gửi cho mô hình đọc. Ảnh toàn trang gửi kèm được giữ nguyên; việc che cả trên ảnh toàn trang được thử ở E20 và cho kết quả âm tính (Mục~\ref{sec:r-e20}). Lời nhắc ở bước 3 được giữ như E16. Cấu hình này được chạy trên toàn bộ 2.584 trang (2.174 trang có nhãn và 410 trang chưa nhãn) với cùng mô hình đọc, cùng máy chủ suy luận và cùng thứ tự các bước; lệnh chạy và tham số ở Phụ lục~\ref{app:repro}. Vì phần cải thiện của che vùng gạch so với E16 chưa có ý nghĩa thống kê, việc chọn cấu hình này là một ngoại lệ so với quy tắc chọn cấu hình ở Mục~\ref{sec:m-thongke}; lý do được trình bày ở Mục~\ref{sec:r-e18}.
+
+\paragraph{Thử nghiệm mở rộng: cải tiến bộ phát hiện nét gạch (E23).} Thử nghiệm này không thuộc cấu hình cuối. Khi rà soát các ô có chữ gạch xóa ở cấu hình cuối (Mục~\ref{sec:r-unet2}), hai dạng bỏ sót lặp lại nhiều nhất là: khung che chỉ dày bằng nét gạch nên phần thân chữ phía trên và phía dưới nét vẫn đọc được, và nét gạch mảnh một đường trên cụm từ ngắn có điểm cấp ô thấp hơn ngưỡng. U-Net được huấn luyện lại với dữ liệu tổng hợp đa dạng hơn: độ dày nét gạch lấy ngẫu nhiên từ 2 đến 6 điểm ảnh, nét gạch dài phủ tới sáu từ, và bổ sung mẫu âm là nét gạch chân dưới chữ (40\% số ô sạch dùng để tổng hợp) để mô hình không nhầm gạch chân với gạch xóa. Mô hình mới được huấn luyện tiếp từ trọng số cũ trong 6 epoch trên GPU cục bộ, giữ epoch có AP mức ô trên dev cao nhất. Để so sánh công bằng, ngưỡng của mô hình mới được chọn trên dev sao cho tỉ lệ ô sạch bị che nhầm bằng đúng mô hình cũ (3,7\%); tập test chỉ dùng một lần để đo. Đánh giá dùng ảnh ô gốc \emph{trước} khi che, với hai chỉ số: tỉ lệ ô có gạch (theo nhãn) được phát hiện, và tỉ lệ ô sạch bị che nhầm.
+
+% ---------------------------------------------------------------------
+\section{Đối chiếu với các mô hình OCR mã nguồn mở}
+\label{sec:m-bench}
+% ---------------------------------------------------------------------
+
+Kết quả của cấu hình cuối gắn với một mô hình đọc cụ thể là Gemma~4 31B. Để biết các mô hình nhỏ hơn, vốn rẻ hơn khi triển khai, đạt mức nào trên cùng bài toán, khóa luận đối chiếu với ba mô hình thị giác -- ngôn ngữ mã nguồn mở đại diện cho ba hướng thiết kế (E21): Qwen3-VL-8B~\cite{bai2025qwen3vl}, mô hình đa năng cỡ 8 tỉ tham số; OCRia-1~\cite{rangapur2026ocria}, mô hình 4 tỉ tham số được tinh chỉnh chuyên cho việc chuyển trang tài liệu thành văn bản Markdown kèm công thức LaTeX; và LightOnOCR-3-1B~\cite{taghadouini2026lightonocr}, mô hình OCR đầu -- cuối cỡ 1 tỉ tham số. Bảng~\ref{tab:m-bench-models} tóm tắt kiến trúc của bốn mô hình. Hai cột cuối được tính trên 2.247 ảnh ô của tập test, với cách đổi kích thước ảnh mà mỗi mô hình thực sự áp dụng: \emph{số token ảnh} là số vectơ mà phần ngôn ngữ nhận được cho một ô, còn \emph{cạnh vùng ảnh gốc của một token} là cạnh (tính theo điểm ảnh của ảnh ô ban đầu) của ô vuông mà một token đại diện; cạnh càng nhỏ thì mô hình nhìn càng chi tiết.
+
+\begin{table}[htbp]
+\centering
+\caption{Kiến trúc của mô hình đọc trong phương pháp đề xuất và ba mô hình đối chiếu}
+\label{tab:m-bench-models}
+\small
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{2.3cm}|X|X|X|>{\raggedright\arraybackslash}p{1.2cm}|>{\raggedright\arraybackslash}p{1.45cm}|}
+\hline
+\textbf{Mô hình} & \textbf{Bộ mã hóa ảnh} & \textbf{Phần ngôn ngữ} & \textbf{Xử lý kích thước ảnh ô} & \textbf{Token ảnh / ô} & \textbf{Cạnh vùng ảnh / token}\\ \hline
+Gemma 4 31B & 27 lớp, khoảng 0,4 tỉ tham số; mảnh 16 điểm ảnh, gộp $3\times3$ & 31 tỉ tham số, 60 lớp & Phóng to để dùng hết 1.120 token & $\approx$1.050 & $\approx$24 px\\ \hline
+Qwen3-VL-8B & 27 lớp, khoảng 0,4 tỉ tham số; mảnh 16, gộp $2\times2$; đặc trưng nhiều tầng đưa vào ba lớp đầu của phần ngôn ngữ (DeepStack~\cite{meng2024deepstack}) & 8 tỉ tham số, 36 lớp & Giữ nguyên kích thước & $\approx$657 & 32 px\\ \hline
+OCRia-1 & 24 lớp, khoảng 0,3 tỉ tham số; mảnh 16, gộp $2\times2$ & Khoảng 4 tỉ tham số, 32 lớp; cứ bốn lớp có ba lớp chú ý tuyến tính & Giữ nguyên kích thước & $\approx$657 & 32 px\\ \hline
+LightOnOCR-3-1B & Pixtral, 24 lớp, khoảng 0,4 tỉ tham số; mảnh 14, gộp $2\times2$ & Khoảng 0,6 tỉ tham số, 28 lớp & Thu nhỏ để cạnh dài không quá 1.540 điểm ảnh (hệ số $\approx$0,67) & $\approx$385 & $\approx$42 px\\ \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Giao thức so sánh.} Ba mô hình đối chiếu nhận \emph{đúng} các ảnh ô mà cấu hình cuối gửi cho Gemma (đã qua cứu trang, kéo dài ô cuối và che vùng gạch). Mỗi ô được đọc độc lập; nội dung các ô được ghép lại theo số câu của trang, rồi qua cùng khâu chuẩn hóa đầu ra (bước 5) của phương pháp đề xuất và được chấm bằng CER chuẩn hóa trên dev (132 trang) và test (518 trang). Với ô cuối đã được kéo dài để phủ chữ viết tràn ra ngoài khung, phần nhãn ngoài khung được gộp vào nhãn của ô đó trước khi chấm; nếu không gộp, phần chữ này bị tính là thiếu dù mô hình đã đọc đúng. Khi chưa tinh chỉnh, mỗi mô hình dùng câu lệnh khuyến nghị trong tài liệu của nhà phát triển (LightOnOCR không cần câu lệnh, OCRia-1 dùng câu lệnh hệ thống riêng); Qwen3-VL dùng câu lệnh đọc ô chung của khóa luận. Qwen3-VL và OCRia-1 được tinh chỉnh với cùng một cấu hình LoRA: hạng $r=16$, $\alpha=32$, gắn vào mọi lớp tuyến tính kể cả phần thị giác, 2 epoch, batch hiệu dụng 32, tốc độ học $10^{-4}$, giữ checkpoint có loss dev thấp nhất, huấn luyện trên GPU A100 (Google Colab). Dữ liệu tinh chỉnh gồm 7.994 mẫu: các ô cắt từ những trang train đã dùng để tinh chỉnh Gemma, 400 trang có nét gạch tổng hợp và 1.000 công thức viết tay lấy ngẫu nhiên từ bộ HME100K~\cite{yuan2022hme100k}. LightOnOCR-3-1B mới được đánh giá khi chưa tinh chỉnh. Lúc suy luận, các mô hình đối chiếu giải mã tham lam với hệ số phạt lặp 1,05 và tối đa 768 token. Số liệu của Gemma là của cấu hình cuối (Mục~\ref{sec:r-final}).
+
+Phép so sánh này là so sánh giữa các \emph{hệ thống} đọc. Ngoài mô hình đọc, Gemma và các mô hình đối chiếu còn khác nhau ở bốn điểm (Bảng~\ref{tab:m-bench-diff}), nên chênh lệch CER không quy được hoàn toàn cho kiến trúc mô hình.
+
+\begin{table}[htbp]
+\centering
+\caption{Các điểm khác nhau giữa Gemma trong cấu hình cuối và các mô hình đối chiếu, ngoài bản thân mô hình đọc}
+\label{tab:m-bench-diff}
+\small
+\begin{tabularx}{\textwidth}{|p{2.6cm}|X|X|}
+\hline
+\textbf{Yếu tố} & \textbf{Gemma 4 31B (cấu hình cuối)} & \textbf{Qwen3-VL-8B, OCRia-1}\\ \hline
+Dữ liệu tinh chỉnh & 1.524 trang train, đích là cả trang (E15) & 7.994 mẫu ô: ô của các trang train, 400 trang gạch tổng hợp, 1.000 công thức HME100K\\ \hline
+Vị trí gắn LoRA & Chỉ phần ngôn ngữ & Mọi lớp tuyến tính, kể cả phần thị giác\\ \hline
+Đơn vị đọc & Cả trang trong một lần gọi: ảnh toàn trang cùng các ảnh ô & Từng ô riêng lẻ, ghép câu theo vị trí ô\\ \hline
+Giải mã & Nhiệt độ 0, không phạt lặp, ngân sách 1.120 token ảnh & Tham lam, hệ số phạt lặp 1,05, tối đa 768 token đầu ra\\ \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Hai mô hình Gemini qua phương pháp đề xuất.} Hai mô hình thương mại đã dùng ở giai đoạn 1 và ở các phiên bản pipeline, \model{gemini-3.1-flash-lite} và \model{gemini-3.5-flash-lite}, cũng được chạy qua \emph{toàn bộ} cấu hình cuối trên cả 2.174 trang có nhãn, chỉ thay mô hình đọc ở bước 3. Các mô hình này chỉ dùng được qua API nên không thể tinh chỉnh; chúng được gọi với mức suy luận thấp nhất và cùng câu lệnh sinh theo trang, chỉ khác một điểm: chữ viết ngoài khung được yêu cầu ghép vào câu có số tương ứng thay vì đặt ở cuối. Vùng che chữ gạch được lấy lại từ lượt chạy của Gemma để hai lượt có cùng ảnh đầu vào. Kiến trúc của Gemini không được công bố nên không có trong Bảng~\ref{tab:m-bench-models}. Đây là phép so sánh giữa các mô hình đọc trong cùng một hệ thống; chênh lệch so với Gemma gồm cả tác dụng của việc tinh chỉnh.
+
+\paragraph{Phân loại lỗi (E22).} Để biết các mô hình sai ở đâu, mỗi cặp nhãn -- dự đoán của một ô được tách thành chuỗi ký hiệu (chữ, số, lệnh LaTeX) và căn chỉnh với nhau; số ký tự lỗi của từng đoạn khác nhau được gán vào đúng một trong tám nhóm, xét theo thứ tự sau:
+\begin{enumerate}[leftmargin=1.2cm]
+  \item \textbf{Khác cách viết ký hiệu}: phần lỗi biến mất khi áp các luật tương đương về cách viết, ví dụ $a/b$ và \verb|\frac{a}{b}|, hệ phương trình viết bằng dấu ngoặc vuông và \verb|\begin{cases}|, $x'$ và \verb|x^{\prime}|. ở nhóm này nội dung vẫn được đọc đúng, chỉ khác quy ước ghi;
+  \item \textbf{Chép chữ đã gạch}: đoạn thừa dài từ 10 ký tự trở lên, trùng ít nhất 75\% với chữ bị gạch xóa được ghi trong nhãn;
+  \item \textbf{Đặt vào sai câu}: đoạn thừa hoặc thiếu dài từ 10 ký tự trở lên, trùng ít nhất 80\% với nội dung của một câu khác trên cùng trang;
+  \item \textbf{Thêm đoạn không có trên giấy}: các đoạn thừa dài từ 10 ký tự trở lên còn lại;
+  \item \textbf{Bỏ sót đoạn}: các đoạn thiếu dài từ 10 ký tự trở lên còn lại;
+  \item \textbf{Đọc nhầm ký hiệu}: thay thế ngắn (không quá hai ký hiệu, không chứa chữ số) bắt đầu bằng một chữ cái hoặc ký hiệu biến, ví dụ $\lambda$ đọc thành $R$;
+  \item \textbf{Đọc nhầm chữ tiếng Việt}: thay thế có chứa chữ cái tiếng Việt;
+  \item \textbf{Lỗi lặt vặt khác}: phần còn lại, chủ yếu là dấu câu, chữ số và các cụm công thức được viết lại.
+\end{enumerate}
+Tỉ trọng của một nhóm là số ký tự lỗi của nhóm chia cho tổng số ký tự lỗi tính theo CER chuẩn hóa. Các ngưỡng 10 ký tự, 75\% và 80\% được chọn bằng cách đọc lại các ví dụ, nên phép phân loại mang tính mô tả: ranh giới giữa các nhóm có thể lệch vài phần trăm nhưng không làm đổi thứ tự lớn nhỏ của các nhóm chính.
+
+% ---------------------------------------------------------------------
+\section{Độ đo bổ sung cho phiếu bài giải}
+\label{sec:m-dodo}
+% ---------------------------------------------------------------------
+
+Ngoài bộ độ đo ở Mục~\ref{sec:dodo}, GĐ2 cần các độ đo phản ánh cấu trúc ô và công thức. Mọi độ đo mới được báo \emph{bên cạnh}, không thay thế CER toàn trang.
+\begin{itemize}
+  \item \textbf{CER toàn trang} (độ đo chính): CER mức kho trên toàn bộ chuỗi trang gồm tiêu đề ``Câu'', số câu, nội dung, đoạn bất định và ký hiệu không đọc được; trang lỗi hoặc thiếu được tính là dự đoán rỗng khi báo trên đủ tập.
+  \item \textbf{CER nội dung nguyên văn} và \textbf{CER-eq}: chấm theo ô sau khi ghép ô theo số câu; CER-eq áp \emph{đối xứng} khóa tương đương cho cách viết công thức (\verb|.| và \verb|\cdot|, \verb|\to| và \verb|\rightarrow|, \verb|x_{k}| và \verb|x_k|), khoảng trắng và kiểu bỏ dấu (\emph{hoá}/\emph{hóa}).
+  \item \textbf{CER theo nghĩa}: ghép ô theo vị trí vật lý, nhận mọi phương án đọc đã duyệt của đoạn bất định (lấy edit nhỏ nhất qua các tổ hợp, tối đa 256 tổ hợp), và áp khóa ngữ nghĩa; có kiểm thử phủ định để không gộp lỗi thật (\emph{thẻ}$\neq$\emph{thể}, \texttt{w}$\neq$\verb|\omega|, 127$\neq$121).
+  \item \textbf{CER chuẩn hóa}~\eqref{eq:cer-norm}: bỏ ký tự \texttt{\$} và chuẩn hóa LaTeX theo quy ước GT v3; đây là độ đo chính từ E15 trở đi.
+  \item \textbf{CER khoan dung}: CER chuẩn hóa sau hai bước nới lỏng, dùng ở E16 để báo mức lỗi ``đọc'' của pipeline: (i) với mỗi đoạn nhãn bất định có phương án đọc khác đã duyệt, nhận phương án cho khoảng cách nhỏ hơn (như CER theo nghĩa); (ii) với mỗi đoạn gạch xóa trong nhãn (dài $\geq$6 ký tự) mà dự đoán chép lại, bỏ đoạn đó khỏi dự đoán nếu việc bỏ không làm khoảng cách tăng. Bước (ii) \emph{không phạt} lỗi lọt gạch xóa, vốn là một lỗi thật và đã được đo riêng (Bảng~\ref{tab:r-lora-err}), nên CER khoan dung luôn được báo \emph{cạnh} CER chuẩn hóa, không thay thế.
+  \item \textbf{CER phần chữ / phần công thức}: tách theo cặp \texttt{\$}; nhạy với vị trí đặt \texttt{\$} nên chỉ dùng so trong cùng một câu lệnh.
+  \item \textbf{CDM}~\cite{wang2025cdm}: render công thức dự đoán và nhãn thành ảnh rồi khớp ký tự theo vị trí, cho F1 (thang 0--100) không phạt các cách viết LaTeX tương đương; chạy bằng TeXLive trong WSL.
+  \item \textbf{WER chuẩn hóa}: tỉ lệ lỗi từ trên cùng chuỗi đã chuẩn hóa như CER chuẩn hóa (bỏ chữ gạch xóa, bỏ \texttt{\$}, gộp cách viết LaTeX tương đương) nhưng giữ khoảng trắng để tách từ; với tiếng Việt, mỗi âm tiết là một từ, nên một ký tự sai làm sai cả từ và WER luôn cao hơn CER.
+  \item \textbf{Phân bố lỗi theo trang}: tỉ lệ trang có CER (hoặc WER) chuẩn hóa thuộc bốn khoảng $<5\%$, $5$--$10\%$, $10$--$20\%$ và $\geq 20\%$, để phân biệt trường hợp lỗi tập trung ở ít trang với lỗi rải đều.
+  \item \textbf{Tỉ lệ ô đúng hoàn toàn}: phần trăm ô mà nhật ký truy vết không gán nguyên nhân lỗi nào (CER của ô $\leq 5\%$), tính trên các ô đã phân xử được nhãn.
+  \item \textbf{Độ đo cấu trúc}: số ô bỏ sót, ô thừa, ô không ghép được, sai số câu; \textbf{lọt gạch xóa} (đoạn trong \texttt{gach\_xoa} xuất hiện trong dự đoán); \textbf{bịa ô trống}.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Phương pháp thống kê}
+\label{sec:m-thongke}
+% ---------------------------------------------------------------------
+
+Các trang, không phải các ký tự hay các ô, là đơn vị lấy mẫu độc lập, vì các ô trong một trang cùng người viết và cùng chất lượng ảnh. Khác biệt giữa hai cấu hình $a$, $b$ trên cùng tập trang được ước lượng bằng \emph{bootstrap ghép cặp theo trang}~\cite{efron1994bootstrap}: lấy mẫu có hoàn lại $N$ trang, tính
+\begin{equation}
+  \Delta^{*} = \CER_{\text{corpus}}^{*}(b) - \CER_{\text{corpus}}^{*}(a)
+  \label{eq:bootstrap}
+\end{equation}
+trên cùng mẫu, lặp 5.000--10.000 lần và lấy phân vị 2,5\% và 97,5\% làm khoảng tin cậy 95\% (KTC95\%). Khác biệt được coi là có ý nghĩa khi khoảng không chứa 0. Kèm theo là số trang tốt lên / tệ đi / không đổi, để phát hiện trường hợp chênh lệch tổng chỉ do vài trang. Khi chọn giữa hai cấu hình gần nhau ở GĐ2, ngưỡng thực tiễn là 0,3 điểm phần trăm CER theo nghĩa; dưới ngưỡng này, chọn cấu hình rẻ hơn. Khóa luận có một ngoại lệ với quy tắc này: cấu hình cuối thêm che vùng gạch dù chênh lệch so với E16 dưới ngưỡng và có khoảng tin cậy chứa 0. Lý do được nêu ở Mục~\ref{sec:r-e18}, và phần chênh lệch đó không được tính là một kết quả có ý nghĩa thống kê.
+
+\paragraph{Tập trang dùng khi so sánh.} Bộ chấm tính CER chuẩn hóa trên chuỗi của cả trang (công thức~\eqref{eq:cer-norm}). Các bảng so sánh hai cấu hình (Bảng~\ref{tab:r-lora}, \ref{tab:r-ablation}) chỉ dùng các trang mà cả hai lượt chạy đều có kết quả; lượt zero-shot của E15 chỉ chạy trên bộ thứ hai (1.453 trang), nên các so sánh có lượt này dùng 404 trang test, còn các so sánh khác dùng đủ 518 trang.
+
+% ---------------------------------------------------------------------
+\section{Biện pháp kiểm soát sai lệch}
+\label{sec:m-bias}
+% ---------------------------------------------------------------------
+
+Khóa luận áp dụng các biện pháp sau để kết quả không bị sai lệch. Lỗi API không được tính vào CER, và mọi so sánh chỉ dùng tập trang mà các cấu hình đều xử lý thành công. Cấu hình được chọn trên tập dev; tập test chỉ dùng để đo. Nhãn được đóng băng bằng mã băm, không được sửa để khớp với mô hình, và mọi dự đoán cũ được chấm lại khi đổi phiên bản nhãn. Dữ liệu được chia theo lớp để nét chữ của cùng người viết không xuất hiện ở cả train và test. Khi đánh giá phương pháp đề xuất, kết quả được so đồng thời với baseline và các mốc trung gian trên cùng tập trang, để phần cải thiện được quy đúng cho từng thành phần. Cuối cùng, bộ chấm được kiểm tra bằng 68 kiểm thử đơn vị cho các bước chuẩn hóa và ghép ô.
+
+\paragraph{Kiểm chứng mù các đoạn nhãn bất định (E19).} Sau khi rà soát thủ công, nhãn GT v3 vẫn đánh dấu 5.455 đoạn ``không chắc'' trong 2.785 ô, là những đoạn nét chữ có thể đọc theo nhiều cách; các ô này chứa 58\% số ký tự lỗi của cấu hình cuối nên không thể bỏ qua khi phân tích nguyên nhân lỗi. Mỗi đoạn được kiểm chứng độc lập như sau. Đoạn đó trong văn bản của ô được thay bằng ký hiệu \texttt{[?]}; người kiểm chứng nhận ảnh ô và danh sách phương án đọc đã \emph{xáo trộn và ẩn nguồn} (phương án của nhãn, của mô hình đọc và các phương án khác đã ghi trong nhãn), rồi chọn phương án đúng với nét chữ, ghi phương án khác nếu không phương án nào đúng, hoặc đánh dấu ``bị gạch'' hay ``không đọc được''. Người kiểm chứng không biết phương án nào thuộc nhãn hay mô hình, nên không thể thiên vị bên nào. Việc kiểm chứng do mô hình Claude Sonnet của Anthropic thực hiện theo 47 lô, mỗi phán quyết kèm mức tin cậy cao/thấp; chỉ các phán quyết tin cậy cao được dùng để kết luận về độ đúng của nhãn, còn các phán quyết tin cậy thấp chỉ dùng để phân nhóm nguyên nhân lỗi. Vì người kiểm chứng cũng là một mô hình, kết quả này là một ước lượng độc lập bổ sung cho lượt rà soát thủ công, chưa thay được người gán nhãn thứ hai (Mục~\ref{sec:r-final}).
+
+% ---------------------------------------------------------------------
+\section{Công cụ và môi trường}
+\label{sec:m-congcu}
+% ---------------------------------------------------------------------
+
+Mã nguồn viết bằng Python~3.14 (\texttt{rapidfuzz} cho khoảng cách chỉnh sửa, \texttt{PyYAML}, \texttt{pytest}, \texttt{rich}, \texttt{pandas}, \texttt{jiwer}). Mô hình Gemini/Gemma được gọi qua REST \texttt{generateContent} của Gemini API~\cite{geminiapi} tại thời điểm thực nghiệm (năm 2026). Tinh chỉnh dùng Unsloth, PEFT, TRL, Transformers và bitsandbytes trên Google Colab A100 80\,GB; suy luận tự lưu trữ dùng vLLM ($\geq$0.19.1). CDM chạy với TeXLive trong WSL. Bốn mô hình nhỏ của bước 2 được cài bằng NumPy, không cần PyTorch; U-Net che vùng gạch dùng PyTorch. Máy cục bộ: GPU GTX~1650 4\,GB. Lệnh tái lập từng bảng số liệu được liệt kê ở Phụ lục~\ref{app:repro}.
+
+\paragraph{Kết chương.} Hệ thống đánh giá gồm hai giai đoạn, hai mươi ba thực nghiệm, bảy phiên bản pipeline, một thí nghiệm tinh chỉnh, phương pháp đề xuất so với baseline gọi trực tiếp mô hình và phần đối chiếu với ba mô hình OCR mã nguồn mở, cùng chung một hạ tầng ghi nhận, tách lỗi hạ tầng và chấm offline trên nhãn đóng băng. Chương~\ref{chap:results} trình bày kết quả theo đúng thứ tự các câu hỏi nghiên cứu.

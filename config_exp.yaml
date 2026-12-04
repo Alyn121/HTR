@@ -1,0 +1,28 @@
+# Cấu hình cho scripts/experiment.py (thí nghiệm trên tập dev, KHÔNG dùng cho run_benchmark.py).
+#
+# Vì sao prompt "crops" NGẮN: prompt v2 dài nhiều luật làm 3.5 suy luận ít hẳn (thinking TB 639 so với
+# 1508 ở v1) và đọc tệ hơn (CER-eq nội dung sạch 4,67% so với 3,72%) dù sửa được cấu trúc.
+# Ở đây ẢNH CẮT SẴN + báo trước số ô gánh phần cấu trúc, prompt chỉ nhắc những điều cốt lõi.
+
+fewshot:            # phiếu mẫu cho few-shot: nhãn sạch (không có chỗ "không chắc"); bị loại khỏi tập dev
+  phieu_A: lop01_bai08_0021
+  phieu_B: lop01_bai06_0118
+
+crops_prompt: |
+  Ảnh 1 là toàn trang một phiếu trả lời viết tay. Ảnh 2 đến ảnh {last} là {n} {unit} của phiếu đó,
+  đã được cắt sẵn và phóng to, theo đúng thứ tự từ trên xuống (ảnh 2 là {unit} thứ nhất, ...).
+  Hãy chép phần VIẾT TAY của từng {unit}. Xuất ĐÚNG {n} khối, khối thứ i ứng với ảnh i+1,
+  mỗi khối bắt đầu bằng "Câu <số>: ".
+  - <số>: {so_cau_rule}
+  - {unit_cap} không có nét viết tay → chỉ ghi "Câu <số>:". Tuyệt đối không tự viết câu trả lời cho {unit} trống.
+  - Phân tích kỹ từng nét chữ, chữ số và dấu thanh tiếng Việt trên ảnh phóng to trước khi chép;
+    dùng ảnh toàn trang để hiểu ngữ cảnh. Không đoán bừa.
+  - Bỏ hẳn chữ bị gạch xoá hoặc tô đè. Giữ nguyên chữ viết tắt, lỗi chính tả và lỗi kiến thức của người viết;
+    không thêm bớt từ, không sửa đáp án.
+  - Công thức viết LaTeX: nằm trong câu chữ thì bọc $...$; dòng thuần công thức của phiếu khối thì không bọc;
+    phân số dùng \frac{{}}{{}}; mũi tên \rightarrow / \Rightarrow.
+  Chỉ trả về {n} khối "Câu ...", không giải thích, không markdown.
+
+so_cau_rule:
+  phieu_A: số in sẵn ở cột trái của ô (ví dụ ô ghi "Câu 11" → "Câu 11").
+  phieu_B: số câu VIẾT TAY trong 2 ô vuông ở cột trái (không lấy từ cột ô tròn tô); 2 ô vuông để trống → "Câu ?:".

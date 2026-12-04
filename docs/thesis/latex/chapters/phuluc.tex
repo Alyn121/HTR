@@ -1,0 +1,61 @@
+% =====================================================================
+%  PHỤ LỤC
+% =====================================================================
+\cleardoublepage
+\appendix
+\titleformat{\chapter}[hang]{\normalfont\normalsize\bfseries}{PHỤ LỤC \thechapter.}{0.4em}{}
+\titlecontents{chapter}[0pt]{\addvspace{4pt}}{PHỤ LỤC \thecontentslabel.\ }{}{\chamdan}
+
+\chapter{TÁI LẬP KẾT QUẢ}
+\label{app:repro}
+
+Mọi bảng số liệu được sinh từ các tệp dự đoán JSONL đã lưu bằng các lệnh sau, chạy tại thư mục gốc của mã nguồn. Trong mã nguồn, phương pháp đề xuất mang tên nội bộ \texttt{v8}, cấu hình cuối là \texttt{v9} và bộ nhãn hợp nhất là \texttt{gt\_v3}; các tên này chỉ xuất hiện trong tên tệp và thư mục.
+
+{\small
+\begin{longtable}{|p{3.0cm}|p{12.0cm}|}
+\caption{Lệnh tái lập các bảng số liệu}\label{tab:app-repro}\\
+\hline
+\textbf{Bảng} & \textbf{Lệnh}\\ \hline
+\endfirsthead
+\multicolumn{2}{l}{\footnotesize\textit{Bảng~\ref{tab:app-repro} (tiếp)}}\\ \hline
+\textbf{Bảng} & \textbf{Lệnh}\\ \hline
+\endhead
+\ref{tab:m-dl}, Hình~\ref{fig:m-s1}--\ref{fig:m-s2} & \path|results_v8_trace/dl_models_report.json|; \texttt{python -X utf8 scripts/build\_v8\_steps.py --sid lop14\_bai01\_0014}\\ \hline
+\ref{tab:m-bench-models} & Kiến trúc theo cấu hình công khai của từng mô hình; số token ảnh trên 2.247 ảnh ô test tính bằng bộ xử lý ảnh của mỗi mô hình (\path|tools/colab/ocr_bench.py|)\\ \hline
+\ref{tab:r-e1} & \texttt{python run\_benchmark.py --report-only} với \texttt{split: "val"} trong \path|config.yaml|\\ \hline
+\ref{tab:r-e2}, \ref{tab:r-theloai} & \texttt{python run\_benchmark.py --report-only --common-only}\\ \hline
+\ref{tab:r-chunk} & \texttt{python detect\_lines.py --curated --preview 30}; \texttt{python run\_benchmark.py --chunk-lines}; cặp nguyên trang -- ghép đa tỉ lệ: \texttt{python run\_benchmark.py --tiling --curated}\\ \hline
+\ref{tab:r-tiling} & \texttt{python run\_benchmark.py --tiling --curated}; dự đoán ở \path|results/tiling/raw/|\\ \hline
+\ref{tab:r-quality} & \texttt{python run\_benchmark.py --report-only --common-only}\\ \hline
+\ref{tab:r-gtv2} & v1--v4: \path|results_baigiai*/reports/summary.csv|; chấm lại theo GT v2: \texttt{python -X utf8 scripts/evaluate\_gt\_v2.py --historical-postprocess}; với v6: thêm \texttt{--run} \path|v6_31=results_v6_full/gemini-3.1-flash-lite/predictions.jsonl| (tương tự cho các mô hình khác)\\ \hline
+\ref{tab:r-triage} & \texttt{python -X utf8 scripts/error\_report.py}\\ \hline
+\ref{tab:r-1026} & \texttt{python -X utf8 scripts/score\_run1453.py --run v6=\ldots{} --run v7=\ldots{} --common}\\ \hline
+\ref{tab:r-lora}, \ref{tab:r-lora-err} & \texttt{python -X utf8 scripts/compare\_ft\_runs.py --split test}; \texttt{scripts/score\_run1453.py --gt data/gt\_v3/final --split test --common}; CDM: \texttt{scripts/cdm\_score.py export}, \texttt{tools/cdm/run\_cdm.sh} (WSL), \texttt{merge}\\ \hline
+\ref{tab:r-v8}--\ref{tab:r-v8-cause} & Phương pháp đề xuất: \texttt{scripts/run\_pipeline\_v8.py --config configs\_1026/gemma-4-31b-it-v8.yaml} với máy chủ vLLM (đầu ra \path|results_1026_v8/v8_full_20261114/|); dựng baseline và cấu hình tắt bước 4: \texttt{python -X utf8 scripts/build\_v8\_baseline\_runs.py}; bóc tách đóng góp, CER khoan dung và bootstrap: \texttt{python -X utf8 scripts/score\_v8\_lenient.py}; bước 5: chấm đầu ra bước 3 trong \path|trace_v8.jsonl| trước/sau \texttt{v3\_canon\_cell\_with\_trace}; chấm \texttt{scripts/score\_run1453.py --gt data/gt\_v3/final --split test --common}; nguyên nhân lỗi \texttt{scripts/inspect\_v8\_trace.py}\\ \hline
+\ref{tab:r-heil} & Cắt ảnh từ: \texttt{python -X utf8 scripts/heil\_export.py test <thư mục>} (tương tự cho dev); chấm: \texttt{python -I -X utf8 scripts/heil\_score.py <thư mục> dev test} (cần checkpoint công khai của Heil và cộng sự)\\ \hline
+\ref{tab:r-vis} & Suy luận: \path|tools/colab/gemma_vis_ckpt96_dev.ipynb|; chấm \texttt{scripts/score\_run1453.py --common} theo từng tập; nhóm lỗi \texttt{scripts/analyze\_baseline\_errors.py --compare}\\ \hline
+\ref{tab:r-e18-parts} & Cứu trang: \texttt{python -X utf8 scripts/eval\_layout\_v9.py}; lề dưới: \texttt{python -X utf8 scripts/eval\_margin\_v9.py}; nối nét, khung xương và luật gạch ngắn: \texttt{python -X utf8 scripts/eval\_strike\_localize.py}; U-Net: \texttt{scripts/strike\_seg\_train.py} (đánh giá trên test ở \path|results_v8_trace/strike_seg/test_result.json|)\\ \hline
+\ref{tab:r-e18} & Khung đỏ: \texttt{scripts/run\_pipeline\_v8.py --strike-mode mark}; che vùng gạch: \texttt{--strike-mode erase}; so cặp và KTC: \texttt{python -X utf8 scripts/thesis\_final\_numbers.py}\\ \hline
+\ref{tab:r-final}--\ref{tab:r-final-dist} & Cấu hình cuối: \texttt{scripts/run\_pipeline\_v8.py --strike-mode erase} (cứu trang và kéo dài ô cuối bật mặc định; đầu ra \path|results_1026_v8/v9_full_erase_20261119/|); số liệu và KTC: \texttt{python -X utf8 scripts/thesis\_final\_numbers.py}; các độ đo khác: \texttt{scripts/score\_run1453.py --run baseline=\ldots{} --run cuoi=\ldots{} --common}\\ \hline
+\ref{tab:r-adj}, \ref{tab:r-strong-weak} & Kiểm chứng nhãn: \texttt{scripts/adjudicate\_unsure\_prep.py} (tạo lô, ẩn nguồn phương án), \texttt{scripts/adjudicate\_unsure\_report.py} (tổng hợp, \path|results_1026_v8/v9_full_erase_20261119/unsure_adj2/|)\\ \hline
+\ref{tab:r-e20} & \texttt{scripts/run\_pipeline\_v8.py --strike-mode erase --erase-page}; so sánh: \texttt{scripts/analyze\_baseline\_errors.py --run <cuối> --compare <E20> --split all}\\ \hline
+\ref{tab:r-unet2} & Huấn luyện: \texttt{scripts/strike\_seg\_train.py --init models/strike\_seg\_unet\_r18.pt}; đánh giá: \texttt{scripts/strike\_policy\_eval.py --ckpt models/strike\_seg\_unet\_r18\_v2.pt}\\ \hline
+\ref{tab:r-bench} & Suy luận và tinh chỉnh: \path|tools/kaggle/bench_worker.py| (notebook Kaggle sinh bằng \path|tools/kaggle/make_bench_notebooks.py|) và \path|tools/colab/ocr_bench.py|; tổng hợp và chấm: \texttt{python -X utf8 scripts/report\_ocr\_bench.py} (gộp nhãn chữ ngoài khung vào ô kéo dài); hai mô hình Gemini qua cấu hình cuối: \texttt{python -X utf8 scripts/gemini\_final\_numbers.py} (kết quả \path|results_1026_v8/final_thesis/gemini_final_numbers.json|)\\ \hline
+\ref{tab:r-errtype} & Lỗi theo ô của các lượt đọc theo trang: \texttt{scripts/page\_cell\_errors.py --pred \ldots{} --out \ldots}; phân loại: \texttt{python -X utf8 scripts/bench\_error\_report.py} (luật tương đương ký hiệu ở \path|scripts/bench_lenient_rules.py|; kết quả \path|results_ocr_bench/_error_report/stats.json|)\\ \hline
+\end{longtable}
+}
+
+Bộ chấm từ chối nhãn nháp, kiểm tra mã băm của nhãn, ảnh và dự đoán, và bỏ qua trường nhãn cũ nhúng trong tệp dự đoán. Toàn bộ kiểm thử chạy bằng \texttt{python -X utf8 -m pytest tests -q}.
+
+\chapter{CÂU LỆNH ĐÃ DÙNG}
+\label{app:prompt}
+
+\paragraph{Câu lệnh baseline.} ``Chép lại toàn bộ phần viết tay trên phiếu bài làm trong ảnh. Mỗi câu bắt đầu bằng "Câu <số>: ". Công thức toán viết bằng LaTeX đặt trong \$...\$. Chỉ xuất nội dung đã chép, không giải thích.'' (một ảnh nguyên trang, không chỉ dẫn hệ thống; \texttt{scripts/run\_baseline\_raw.py}).
+
+\paragraph{Chỉ dẫn hệ thống v6/v7.} ``Bạn là bộ máy OCR, không phải trợ lý viết. Ưu tiên cao nhất: chép ĐÚNG từng nét nhìn thấy. Không sửa chính tả, không mở rộng viết tắt (giữ nguyên `gtrị', `khg', `đvị', `k°'), không đổi ký hiệu (giữ `w' là `w', dấu nhân viết `.' thì chép `.'), không giải hay hoàn thiện bài. Không lặp một từ quá 2 lần liên tiếp; nếu thấy mình lặp, dừng và xuất một bản.''
+
+\paragraph{Câu lệnh phiếu A, v6.} ``Chép phần VIẾT TAY của từng ô theo thứ tự từ trên xuống, mỗi ô bắt đầu bằng `Câu <số>: '. <số> là số viết tay nếu người viết đã sửa số bên trái, ngược lại là số in bên trái. Ô không có nét viết thì ghi `Câu <số>: [BLANK]'. Chữ bị gạch hủy: KHÔNG bỏ, mà bọc trong <del>\ldots</del> đúng vị trí; chữ gạch chân không phải gạch hủy. Công thức dùng LaTeX, công thức trong câu chữ bọc \$\ldots\$. Chỉ xuất các khối `Câu \ldots'.''
+
+\paragraph{Câu lệnh phiếu B, v6.} ``Chép phần VIẾT TAY trong từng khối theo thứ tự từ trên xuống. Mỗi khối bắt đầu bằng `Câu <số viết tay trong hai ô vuông bên trái>: '. Hai ô vuông trống ghi `Câu ?:'; không lấy số từ cột ô tròn, không tự đánh số thứ tự. Khối không có bài làm ghi `Câu <số>: [BLANK]'. Chữ bị gạch hủy: KHÔNG bỏ, mà bọc trong <del>\ldots</del> đúng vị trí. Công thức dùng LaTeX, phần công thức bọc \$\ldots\$. Ma trận viết \verb|\begin{matrix}...\end{matrix}|. Chỉ xuất các khối `Câu \ldots'.''
+
+Câu lệnh đầy đủ của mọi phiên bản (v1--v7, tám câu lệnh theo thể loại ở GĐ1, câu lệnh ghép đa tỉ lệ và phát hiện dòng) được lưu trong các tệp cấu hình \path|config*.yaml| và \path|configs_1026/*.yaml| đi kèm mã nguồn.

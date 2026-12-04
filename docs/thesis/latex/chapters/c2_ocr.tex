@@ -1,0 +1,292 @@
+% ---------------------------------------------------------------------
+\section{Hệ thống OCR hai giai đoạn: từ Tesseract tới PaddleOCR}
+\label{sec:ocr2stage}
+% ---------------------------------------------------------------------
+
+\subsection{Từ OCR cổ điển tới học sâu}
+
+Các hệ thống OCR cổ điển được xây dựng thành một chuỗi các bước thiết kế thủ công: tiền xử lý (nhị phân hoá, khử nhiễu, khử nghiêng), phân tích bố cục và phân đoạn trang thành dòng, từ, ký tự, trích đặc trưng (đường viền, mật độ điểm ảnh theo vùng, đặc trưng hướng), và phân loại từng ký tự. Với chữ viết tay, bước tách ký tự thường thất bại vì chữ viết liền nét, nên các hệ thống thời kỳ này chuyển sang mô hình hoá cả dòng bằng mô hình Markov ẩn (HMM) trên chuỗi đặc trưng trích theo cửa sổ trượt ngang, tránh được việc phải cắt ký tự tường minh~\cite{plamondon2000}. Tesseract~\cite{smith2007tesseract} là động cơ OCR mã nguồn mở tiêu biểu; từ phiên bản 4, bộ nhận dạng của Tesseract được thay bằng mạng LSTM mức dòng, cho kết quả tốt với chữ in rõ nét nhưng vẫn kém với chữ viết tay và ảnh chụp tự nhiên.
+
+Điểm yếu chung của các hệ thống nhiều bước thủ công là \textbf{sai số lan truyền}: một lỗi ở bước phân đoạn không thể được sửa ở bước nhận dạng phía sau. Học sâu thay thế dần từng bước thủ công bằng mô hình học từ dữ liệu, nhưng trong một thời gian dài vẫn giữ nguyên cấu trúc \emph{hai giai đoạn}: một mô hình \emph{phát hiện} tìm vị trí các dòng chữ, và một mô hình \emph{nhận dạng} đọc từng dòng.
+
+\subsection{Kiến trúc hai giai đoạn phát hiện -- nhận dạng}
+
+Hình~\ref{fig:twostage} minh hoạ kiến trúc tổng quát của một hệ thống OCR hai giai đoạn hiện đại, cũng chính là kiến trúc của PaddleOCR.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=1.25cm, text width=1.95cm, fill=gray!8},
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+  node distance=0.38cm]
+\node[box] (img) {Ảnh\\trang};
+\node[box, right=of img] (det) {Phát hiện\\vùng chữ\\(DB)};
+\node[box, right=of det] (crop) {Cắt và nắn\\ảnh dòng};
+\node[box, right=of crop] (cls) {Phân loại\\hướng\\(0°/180°)};
+\node[box, right=of cls] (rec) {Nhận dạng\\dòng (CRNN/\\SVTR + CTC)};
+\node[box, right=of rec] (out) {Sắp xếp,\\ghép\\văn bản};
+\draw[arr] (img) -- (det);
+\draw[arr] (det) -- (crop);
+\draw[arr] (crop) -- (cls);
+\draw[arr] (cls) -- (rec);
+\draw[arr] (rec) -- (out);
+\node[below=0.25cm of det, font=\footnotesize, text width=2.4cm, align=center] {đa giác / hộp\\bao từng dòng};
+\node[below=0.25cm of rec, font=\footnotesize, text width=2.4cm, align=center] {chuỗi ký tự\\+ độ tin cậy};
+\end{tikzpicture}
+\caption{Kiến trúc tổng quát của hệ thống OCR hai giai đoạn (theo PP-OCR~\cite{du2020ppocr})}
+\label{fig:twostage}
+\end{figure}
+
+Kiến trúc này có ba ưu điểm lớn: mỗi mô hình con nhỏ, nhanh, dễ huấn luyện và dễ thay thế độc lập; bài toán nhận dạng mức dòng có đầu vào kích thước gần cố định (chiều cao chuẩn hoá, ví dụ 32 hoặc 48 điểm ảnh), rất phù hợp với CNN; và đầu ra có vị trí rõ ràng cho từng dòng. Đổi lại, chất lượng toàn trang phụ thuộc chặt vào bước phát hiện, và mô hình nhận dạng chỉ thấy ngữ cảnh trong phạm vi một dòng.
+
+\subsection{Phát hiện văn bản}
+\label{sec:det}
+
+Các phương pháp phát hiện văn bản bằng học sâu chia thành hai nhóm chính:
+\begin{itemize}
+  \item \textbf{Dựa trên hồi quy:} dự đoán trực tiếp toạ độ hộp bao hoặc tứ giác bao quanh chữ, như EAST~\cite{zhou2017east}. Cách này nhanh nhưng khó biểu diễn dòng chữ cong hoặc có hình dạng bất kỳ.
+  \item \textbf{Dựa trên phân đoạn:} dự đoán cho mỗi điểm ảnh xác suất thuộc vùng chữ, rồi dựng hộp bao từ bản đồ xác suất, như CRAFT~\cite{baek2019craft} (phân đoạn theo ký tự và liên kết giữa ký tự) hay DB~\cite{liao2020db}. Cách này xử lý được chữ cong, nghiêng và hình dạng tuỳ ý --- rất phù hợp với chữ viết tay --- nhưng cần một bước hậu xử lý để tách các vùng chữ nằm sát nhau.
+\end{itemize}
+
+\paragraph{Nhị phân hoá khả vi (DB).} DB là bộ phát hiện mặc định của PaddleOCR. Mạng xương sống (ResNet hoặc MobileNetV3) kết hợp mạng kim tự tháp đặc trưng (FPN) sinh ra bản đồ đặc trưng $F$ ở độ phân giải bằng $1/4$ ảnh gốc. Từ $F$, hai nhánh dự đoán song song một \emph{bản đồ xác suất} $P$ (điểm ảnh có thuộc vùng chữ không) và một \emph{bản đồ ngưỡng} $T$ (ngưỡng nhị phân hoá thích nghi tại từng điểm). Toàn bộ quy trình được minh hoạ ở Hình~\ref{fig:db}. Nhị phân hoá chuẩn $B_{i,j} = \mathbb{1}[P_{i,j} \ge t]$ không khả vi nên không thể học ngưỡng cùng mạng. DB thay nó bằng một xấp xỉ khả vi:
+\begin{equation}
+  \hat{B}_{i,j} = \frac{1}{1 + e^{-k\,(P_{i,j} - T_{i,j})}},
+  \label{eq:db}
+\end{equation}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{db_pipeline.pdf}
+\caption{Kiến trúc DB: mạng xương sống kim tự tháp đặc trưng sinh bản đồ xác suất và bản đồ ngưỡng, kết hợp thành bản đồ nhị phân xấp xỉ\nguon{Liao và cộng sự~\cite{liao2020db}}}
+\label{fig:db}
+\end{figure}
+với hệ số khuếch đại $k$ lớn (tác giả chọn $k=50$). Đặt $x = P_{i,j} - T_{i,j}$ và $f(x) = 1/(1+e^{-kx})$; với mất mát entropy chéo nhị phân, đạo hàm theo $x$ của mất mát cho điểm dương là $\partial \ell_{+}/\partial x = -k\,f(x)\,e^{-kx}$ và cho điểm âm là $\partial \ell_{-}/\partial x = k\,f(x)$. Cả hai đều được \emph{khuếch đại bởi hệ số $k$}, nên mạng nhận tín hiệu học mạnh ở vùng biên giữa chữ và nền --- nơi dự đoán dễ sai nhất.
+
+\paragraph{Sinh nhãn bằng co đa giác.} Nếu dùng nguyên vùng chữ làm nhãn, hai dòng nằm sát nhau sẽ dính thành một khối trên bản đồ xác suất. DB giải quyết bằng cách \emph{co} mỗi đa giác nhãn $G$ vào trong một khoảng
+\begin{equation}
+  D = \frac{A\,(1 - r^2)}{L},
+  \label{eq:db-shrink}
+\end{equation}
+với $A$ là diện tích, $L$ là chu vi đa giác và tỉ lệ co $r = 0{,}4$, thu được đa giác lõi $G_s$ dùng làm nhãn cho $P$ và $\hat{B}$ (phép co và giãn được thực hiện bằng thuật toán cắt đa giác Vatti~\cite{vatti1992}). Nhãn của bản đồ ngưỡng $T$ được sinh trong dải giữa $G_s$ và đa giác giãn $G_d$ (giãn ra cùng khoảng $D$), với giá trị phụ thuộc khoảng cách tới biên của $G$ (Hình~\ref{fig:db-label}). Hàm mất mát tổng là
+\begin{equation}
+  \mathcal{L} = \mathcal{L}_s + \alpha\,\mathcal{L}_b + \beta\,\mathcal{L}_t,
+  \label{eq:db-loss}
+\end{equation}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.75\textwidth]{db_label.pdf}
+\caption{Sinh nhãn cho DB: đa giác nhãn được co vào để làm nhãn bản đồ xác suất, dải giữa đa giác co và đa giác giãn làm nhãn bản đồ ngưỡng\nguon{Liao và cộng sự~\cite{liao2020db}}}
+\label{fig:db-label}
+\end{figure}
+trong đó $\mathcal{L}_s$ và $\mathcal{L}_b$ là entropy chéo nhị phân (kèm khai thác mẫu âm khó) trên bản đồ xác suất và bản đồ nhị phân xấp xỉ, $\mathcal{L}_t$ là khoảng cách $L_1$ trên bản đồ ngưỡng trong vùng $G_d$, và $\alpha = 1$, $\beta = 10$.
+
+\paragraph{Suy luận.} Khi suy luận, chỉ cần bản đồ xác suất: nhị phân hoá với một ngưỡng cố định, tìm các thành phần liên thông, rồi \emph{giãn} mỗi vùng lõi ra một khoảng $D' = A'\,r'/L'$ (với $A'$, $L'$ là diện tích và chu vi vùng lõi, $r'$ thường đặt $1{,}5$) để khôi phục kích thước dòng chữ thật. Trong cấu hình mặc định của PaddleOCR, các tham số này tương ứng với ngưỡng điểm ảnh, ngưỡng điểm của hộp và tỉ lệ giãn (\texttt{unclip\_ratio}). Chính bước co -- giãn này giúp DB tách được các dòng viết tay sát nhau, nhưng nó cũng nhạy với tham số: tỉ lệ giãn quá nhỏ sẽ cắt mất dấu thanh phía trên và nét móc phía dưới, quá lớn sẽ làm hai dòng chạm nhau. Đây là cùng một vấn đề mà chiến lược cắt dòng của khoá luận gặp phải và giải quyết bằng phép nới hộp theo tỉ lệ chiều cao dòng (Mục~\ref{sec:linechunk}).
+
+\subsection{Nhận dạng dòng bằng CRNN và CTC}
+\label{sec:crnn}
+
+\paragraph{Kiến trúc CRNN.} Kiến trúc CRNN~\cite{shi2017crnn} (Hình~\ref{fig:crnn}) gồm ba phần: các lớp tích chập biến ảnh dòng (đã chuẩn hoá về chiều cao cố định) thành một chuỗi $T$ véc-tơ đặc trưng theo chiều ngang, mỗi véc-tơ ứng với một “khung” hẹp của ảnh; các lớp BiLSTM mô hình hoá ngữ cảnh dọc theo chuỗi; và một lớp phân loại cho ra phân phối xác suất $\mathbf{y}_t$ trên bảng ký tự mở rộng $\mathcal{A}' = \mathcal{A}\cup\{\varnothing\}$ (thêm ký hiệu rỗng $\varnothing$) tại mỗi khung $t$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\textwidth]{crnn.pdf}
+\caption{Kiến trúc CRNN: các lớp tích chập trích chuỗi đặc trưng từ ảnh dòng, các lớp LSTM hai chiều dự đoán phân phối ký tự cho từng khung, lớp phiên mã (CTC) chuyển dự đoán theo khung thành chuỗi ký tự, ví dụ “-s-t-aatte” $\to$ “state”\nguon{Shi và cộng sự~\cite{shi2017crnn}}}
+\label{fig:crnn}
+\end{figure}
+
+\paragraph{Hàm mất mát CTC.} Khó khăn khi huấn luyện là ta chỉ biết chuỗi nhãn đích $\mathbf{l} = (l_1,\dots,l_U)$ với $U \le T$, không biết khung nào ứng với ký tự nào. CTC~\cite{graves2006ctc} giải quyết bằng cách xét mọi \emph{đường căn chỉnh} $\pi \in \mathcal{A}'^{T}$ và một ánh xạ $\mathcal{B}$ gộp các ký tự lặp liền nhau rồi xoá ký hiệu rỗng. Ví dụ với $T = 8$:
+\[
+  \mathcal{B}(\texttt{hh}\varnothing\texttt{oo}\varnothing\varnothing\texttt{c}) = \texttt{hoc},\qquad
+  \mathcal{B}(\texttt{x}\varnothing\texttt{o}\varnothing\texttt{o}\texttt{nn}\texttt{g}) = \texttt{xoong}.
+\]
+Ví dụ thứ hai cho thấy vai trò của ký hiệu rỗng: hai chữ “o” liên tiếp trong “xoong” chỉ được giữ lại nếu giữa chúng có một $\varnothing$; nếu không, chúng bị gộp thành một. Giả định các khung độc lập có điều kiện khi biết đầu vào, xác suất của nhãn đích là tổng xác suất của mọi đường ánh xạ về nó:
+\begin{equation}
+  p(\mathbf{l}\mid\mathbf{x}) = \sum_{\pi \in \mathcal{B}^{-1}(\mathbf{l})} \prod_{t=1}^{T} y_t^{\pi_t},
+  \label{eq:ctc}
+\end{equation}
+và hàm mất mát là $\mathcal{L}_{\text{CTC}} = -\log p(\mathbf{l}\mid\mathbf{x})$. Số đường căn chỉnh tăng theo hàm mũ của $T$, nhưng tổng~\eqref{eq:ctc} được tính hiệu quả bằng quy hoạch động. Xét chuỗi nhãn mở rộng $\mathbf{l}' = (\varnothing, l_1, \varnothing, l_2, \dots, l_U, \varnothing)$ độ dài $2U+1$, và gọi $\alpha_t(s)$ là tổng xác suất của mọi tiền tố đường độ dài $t$ kết thúc tại vị trí $s$ của $\mathbf{l}'$. Khởi tạo $\alpha_1(1) = y_1^{\varnothing}$, $\alpha_1(2) = y_1^{l_1}$, $\alpha_1(s) = 0$ với $s>2$, và truy hồi
+\begin{equation}
+  \alpha_t(s) =
+  \begin{cases}
+    \big(\alpha_{t-1}(s) + \alpha_{t-1}(s-1)\big)\, y_t^{l'_s}, & \text{nếu } l'_s = \varnothing \text{ hoặc } l'_s = l'_{s-2},\\[3pt]
+    \big(\alpha_{t-1}(s) + \alpha_{t-1}(s-1) + \alpha_{t-1}(s-2)\big)\, y_t^{l'_s}, & \text{ngược lại},
+  \end{cases}
+  \label{eq:ctc-forward}
+\end{equation}
+cuối cùng $p(\mathbf{l}\mid\mathbf{x}) = \alpha_T(2U+1) + \alpha_T(2U)$. Độ phức tạp là $O(TU)$. Điều kiện ở nhánh thứ nhất chính là ràng buộc “hai ký tự giống nhau liên tiếp phải có ký hiệu rỗng xen giữa”.
+
+\paragraph{Giải mã.} Khi suy luận, cách đơn giản nhất là \emph{giải mã tham lam}: chọn ký tự xác suất cao nhất ở mỗi khung rồi áp dụng $\mathcal{B}$. Tốt hơn là \emph{tìm kiếm chùm} (\eng{beam search}) trên tiền tố, có thể kết hợp một mô hình ngôn ngữ ngoài theo kiểu \emph{hợp nhất nông} (\eng{shallow fusion}):
+\begin{equation}
+  \hat{\mathbf{l}} = \operatorname*{arg\,max}_{\mathbf{l}} \Big[\log p_{\text{CTC}}(\mathbf{l}\mid\mathbf{x}) + \lambda \log p_{\text{LM}}(\mathbf{l}) + \gamma\,|\mathbf{l}|\Big],
+  \label{eq:shallow-fusion}
+\end{equation}
+trong đó $\lambda$ điều chỉnh trọng số của mô hình ngôn ngữ và $\gamma$ bù cho xu hướng ưa chuỗi ngắn. Công thức~\eqref{eq:shallow-fusion} là hiện thực cụ thể của mô hình kênh nhiễu ở Mục~\ref{sec:htr}: $p_{\text{CTC}}$ đóng vai mô hình quang học, $p_{\text{LM}}$ đóng vai mô hình ngôn ngữ. Trong CRNN, hai thành phần này \emph{tách rời} và trọng số $\lambda$ được chọn tường minh; trong VLM (Mục~\ref{sec:vlm-read}), chúng hoà lẫn trong cùng một mạng và không thể điều chỉnh riêng.
+
+\paragraph{Hạn chế.} Giả định độc lập có điều kiện giữa các khung khiến CTC tự nó không mô hình hoá được quan hệ giữa các ký tự đầu ra; mọi tri thức ngôn ngữ phải đến từ ngữ cảnh mà BiLSTM học được hoặc từ mô hình ngôn ngữ ngoài. CTC cũng đòi hỏi $T \ge U$ cộng số cặp ký tự lặp, và giả định thứ tự đọc đơn điệu từ trái sang phải --- điều hiển nhiên với một dòng, nhưng không áp dụng được cho cả trang nhiều dòng.
+
+\subsection{Nhận dạng bằng bộ giải mã chú ý}
+
+Một hướng thay thế CTC là bộ giải mã tự hồi quy có chú ý: tại bước $t$, bộ giải mã dùng trạng thái $\mathbf{s}_{t-1}$ làm truy vấn, chú ý lên chuỗi đặc trưng ảnh $\{\mathbf{h}_j\}$ theo~\eqref{eq:attn-general} để lấy véc-tơ ngữ cảnh $\mathbf{g}_t = \sum_j \alpha_{t,j}\mathbf{h}_j$, rồi dự đoán ký tự tiếp theo $p(y_t \mid y_{<t}, \mathbf{g}_t)$. ASTER~\cite{shi2019aster} kết hợp bộ giải mã này với một mạng nắn ảnh dựa trên phép biến đổi spline tấm mỏng (TPS) để làm thẳng chữ cong trước khi nhận dạng. Khác với CTC, bộ giải mã chú ý mô hình hoá trực tiếp phụ thuộc giữa các ký tự đầu ra (có một mô hình ngôn ngữ ngầm), nhưng có nhược điểm là hiện tượng \emph{trôi chú ý} (\eng{attention drift}) với chuỗi dài: chú ý lệch khỏi vị trí đúng, gây ra lỗi lặp hoặc bỏ ký tự. Đây là dạng lỗi mà ta sẽ gặp lại ở quy mô lớn hơn trong VLM (bỏ dòng, lặp dòng).
+
+\subsection{SVTR: nhận dạng chỉ bằng một mô hình thị giác}
+
+SVTR~\cite{du2022svtr} loại bỏ hoàn toàn thành phần hồi quy: ảnh dòng được chia thành các “thành phần ký tự” nhỏ (các mảnh $4\times4$ sau hai lớp tích chập), rồi đi qua các khối \emph{trộn} (\eng{mixing}) xen kẽ hai loại --- trộn cục bộ (tự chú ý trong một cửa sổ nhỏ, học đặc trưng nét bên trong một ký tự) và trộn toàn cục (tự chú ý trên toàn chuỗi, học quan hệ giữa các ký tự) --- cùng các khối \emph{gộp} giảm dần chiều cao. Cuối cùng, chiều cao được gộp về 1 và một lớp tuyến tính dự đoán ký tự cho từng vị trí, huấn luyện bằng CTC. Nhờ không có hồi quy, SVTR suy luận song song và nhanh; nhờ có chú ý toàn cục, nó đạt độ chính xác ngang các mô hình mã hoá--giải mã. Một biến thể nhẹ của SVTR là bộ nhận dạng mặc định của PP-OCRv3 trở về sau. Cấu trúc ba giai đoạn của SVTR được minh hoạ ở Hình~\ref{fig:svtr}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{svtr.pdf}
+\caption{Kiến trúc SVTR: nhúng mảnh thành các thành phần ký tự, ba giai đoạn gồm khối trộn cục bộ/toàn cục và khối gộp giảm chiều cao, cuối cùng là khối kết hợp và lớp dự đoán\nguon{Du và cộng sự~\cite{du2022svtr}}}
+\label{fig:svtr}
+\end{figure}
+
+\subsection{Bộ công cụ PaddleOCR}
+\label{sec:paddleocr}
+
+PaddleOCR là bộ công cụ OCR mã nguồn mở do Baidu phát triển trên nền tảng học sâu PaddlePaddle, được dùng rộng rãi trong công nghiệp nhờ cân bằng tốt giữa độ chính xác và tốc độ. Dòng hệ thống PP-OCR của PaddleOCR là ví dụ tiêu biểu nhất cho hướng OCR hai giai đoạn, và sự phát triển của nó qua các phiên bản (Bảng~\ref{tab:ppocr}) phản ánh đúng xu hướng chung của lĩnh vực: từ CNN + RNN sang Transformer, và cuối cùng sang VLM. Hình~\ref{fig:ppocr} là sơ đồ gốc của PP-OCR, trong đó mỗi mô-đun đi kèm danh sách các chiến lược tối ưu và kích thước mô hình tương ứng.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{ppocr_framework.png}
+\caption{Hệ thống PP-OCR gồm ba mô-đun phát hiện văn bản (DB), nắn và phân loại hướng hộp, nhận dạng văn bản (CRNN), kèm các chiến lược làm nhẹ mô hình\nguon{Du và cộng sự~\cite{du2020ppocr}}}
+\label{fig:ppocr}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Các thế hệ hệ thống OCR trong PaddleOCR}
+\label{tab:ppocr}
+\small
+\begin{tabularx}{\textwidth}{@{}p{2.6cm}p{1.2cm}X@{}}
+\toprule
+\textbf{Phiên bản} & \textbf{Năm} & \textbf{Điểm chính}\\
+\midrule
+PP-OCR~\cite{du2020ppocr} & 2020 & Ba mô-đun: phát hiện DB (xương sống MobileNetV3), phân loại hướng dòng, nhận dạng CRNN; tổng hợp 19 chiến lược tối ưu (tỉa kênh, lượng tử hoá, tăng cường dữ liệu\ldots) để có mô hình siêu nhẹ chạy trên thiết bị di động.\\
+PP-OCRv2~\cite{du2021ppocrv2} & 2021 & Chưng cất tri thức hợp tác (CML) cho bộ phát hiện; xương sống nhẹ PP-LCNet và học lẫn nhau (U-DML) cho bộ nhận dạng; cải tiến hàm mất mát CTC.\\
+PP-OCRv3~\cite{li2022ppocrv3} & 2022 & Bộ phát hiện với LK-PAN và RSE-FPN; bộ nhận dạng chuyển sang SVTR-LCNet (lai Transformer -- CNN); dùng một nhánh giải mã chú ý để \emph{hướng dẫn} huấn luyện CTC (GTC) rồi bỏ nhánh này khi suy luận.\\
+PP-OCRv4 & 2023 & Tiếp tục cải tiến xương sống, dữ liệu và chiến lược chưng cất cho cả hai mô-đun.\\
+PP-OCRv5~\cite{cui2025paddleocr3} & 2025 & Một mô hình nhận dạng cho nhiều hệ chữ (Trung giản thể, phồn thể, Anh, Nhật\ldots); cải thiện chữ viết tay, chữ dọc và ký tự hiếm; nằm trong PaddleOCR 3.0 cùng các công cụ phân tích bố cục tài liệu.\\
+PaddleOCR-VL~\cite{cui2025paddleocrvl} & 2025 & Chuyển sang VLM gọn nhẹ (khoảng 0,9 tỉ tham số): bộ mã hoá ảnh độ phân giải động kiểu NaViT kết hợp mô hình ngôn ngữ nhỏ ERNIE-4.5-0.3B, đi kèm mô hình phân tích bố cục; hỗ trợ hơn một trăm ngôn ngữ.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Một số kỹ thuật chung xuyên suốt các phiên bản PP-OCR đáng chú ý về mặt lý thuyết:
+
+\begin{itemize}
+  \item \textbf{Chưng cất tri thức} (\eng{knowledge distillation})~\cite{hinton2015distill}: một mô hình “thầy” lớn hướng dẫn mô hình “trò” nhỏ qua phân phối mềm:
+  \begin{equation}
+    \mathcal{L}_{\text{KD}} = (1-\lambda)\,\mathrm{CE}\big(\mathbf{y}, p_s\big) + \lambda\,\tau^2\, \mathrm{KL}\big(p_t^{(\tau)} \,\big\|\, p_s^{(\tau)}\big),
+    \label{eq:kd}
+  \end{equation}
+  trong đó $p^{(\tau)} = \operatorname{softmax}(\mathbf{z}/\tau)$ là phân phối làm mềm ở nhiệt độ $\tau$. PP-OCR mở rộng thành học lẫn nhau giữa nhiều mô hình trò. Nhờ đó, mô hình vài megabyte vẫn đạt độ chính xác gần mô hình lớn.
+  \item \textbf{Phân loại hướng dòng:} một bộ phân loại nhị phân nhỏ xác định dòng bị lật $180^\circ$ để xoay lại trước khi nhận dạng, vì CTC giả định thứ tự đọc từ trái sang phải.
+  \item \textbf{Từ điển ký tự:} lớp đầu ra của bộ nhận dạng có kích thước bằng từ điển ký tự của ngôn ngữ. PaddleOCR cung cấp các mô hình cho nhóm ngôn ngữ dùng chữ Latinh, trong đó có tiếng Việt; từ điển phải chứa đủ mọi tổ hợp nguyên âm -- dấu thanh ở Bảng~\ref{tab:nguyenam}, nếu không mô hình không bao giờ sinh ra được ký tự thiếu.
+\end{itemize}
+
+\subsection{Hạn chế của OCR hai giai đoạn với trang viết tay tiếng Việt}
+\label{sec:ocr2stage-limit}
+
+Áp dụng một hệ thống như PP-OCR cho trang viết tay tiếng Việt gặp các hạn chế có tính nguyên lý sau.
+
+\paragraph{Sai số lan truyền từ bước phát hiện.} Giả sử một trang có $K$ dòng dài tương đương nhau; bộ phát hiện tìm đúng mỗi dòng với xác suất $\rho$ (độ phủ), và bộ nhận dạng có tỉ lệ lỗi ký tự $c$ trên các dòng được tìm thấy. Một dòng bị bỏ sót đóng góp toàn bộ ký tự của nó thành lỗi xoá, nên tỉ lệ lỗi ký tự kỳ vọng của trang xấp xỉ
+\begin{equation}
+  \mathbb{E}[\CER_{\text{trang}}] \approx (1-\rho) + \rho\, c + \epsilon_{\text{fp}},
+  \label{eq:error-prop}
+\end{equation}
+với $\epsilon_{\text{fp}}$ là phần lỗi chèn do phát hiện nhầm (vùng không phải chữ, hoặc một dòng bị phát hiện hai lần). Công thức gần đúng này cho thấy: chỉ cần bộ phát hiện bỏ sót $5\%$ số dòng ($\rho = 0{,}95$) thì CER của trang đã có một “sàn” khoảng $5\%$, bất kể bộ nhận dạng tốt đến đâu. Nhận xét này áp dụng nguyên vẹn cho chiến lược cắt dòng bằng VLM ở Mục~\ref{sec:linechunk}.
+
+\paragraph{Ngữ cảnh giới hạn trong một dòng.} Bộ nhận dạng chỉ thấy một dòng và (nếu có) một mô hình ngôn ngữ nhỏ; nó không thể dùng nội dung dòng trên để đoán chữ viết tháu ở dòng dưới, trong khi với bài văn, bài thơ, ngữ cảnh xuyên dòng rất giàu thông tin.
+
+\paragraph{Lệch miền dữ liệu.} Các mô hình phổ biến được huấn luyện chủ yếu trên chữ in và chữ trong ảnh cảnh vật; chữ viết tay tiếng Việt với dấu thanh viết tắt, dính nét là một miền rất khác. Muốn đạt độ chính xác cao cần dữ liệu viết tay tiếng Việt có nhãn mức dòng để tinh chỉnh, mà nguồn này còn hạn chế~\cite{nguyen2022uithwdb}.
+
+\paragraph{Dòng viết tay dày đặc.} Trang viết tay có dòng sát nhau, dòng nghiêng, chữ chồng lên dòng kẻ; bước co -- giãn đa giác của DB và bước cắt hộp dễ làm mất dấu thanh của dòng dưới hoặc lẹm nét của dòng trên sang.
+
+Những hạn chế này là động lực để chuyển sang các mô hình đọc được cả đoạn, cả trang và tận dụng được ngữ cảnh rộng --- nội dung của các mục tiếp theo.
+
+\subsection{Các mô hình chuyên biệt cho tiếng Việt}
+
+Ở Việt Nam, các nghiên cứu HTR chủ yếu đi theo hướng mô hình chuyên biệt mức dòng. Thư viện mã nguồn mở VietOCR~\cite{vietocr} cung cấp các mô hình dựa trên CNN (VGG) kết hợp bộ giải mã Transformer hoặc Seq2Seq có chú ý, được dùng rộng rãi cho cả chữ in và chữ viết tay tiếng Việt ở mức dòng, thường đi kèm một bộ phát hiện dòng bên ngoài (ví dụ bộ phát hiện của PaddleOCR). Nguyễn và cộng sự~\cite{nguyen2022uithwdb} công bố bộ dữ liệu UIT-HWDB cho nhận dạng chữ viết tay tiếng Việt không ràng buộc ở mức từ và mức dòng. Các công trình này đều cần dữ liệu gán nhãn mức dòng và một bước cắt dòng riêng; chưa có công trình nào đánh giá VLM trên trang viết tay tiếng Việt ở quy mô hàng nghìn ảnh.
+
+% ---------------------------------------------------------------------
+\section{Mô hình mã hoá--giải mã và OCR không trung gian}
+\label{sec:encdec}
+% ---------------------------------------------------------------------
+
+\subsection{OCR như bài toán sinh chuỗi có điều kiện}
+\label{sec:seq2seq}
+
+Bước chuyển quan trọng về mặt tư duy là coi OCR không phải bài toán \emph{phân loại} từng khung mà là bài toán \emph{sinh chuỗi có điều kiện trên ảnh}, giống như dịch máy từ “ngôn ngữ ảnh” sang ngôn ngữ văn bản. Một bộ mã hoá $\operatorname{Enc}$ biến ảnh thành chuỗi véc-tơ $\mathbf{H} = \operatorname{Enc}(I)$; một bộ giải mã tự hồi quy sinh chuỗi token $y = (y_1,\dots,y_L)$ theo
+\begin{equation}
+  p_\theta(y \mid I) = \prod_{t=1}^{L} p_\theta\big(y_t \mid y_{<t},\, \mathbf{H}\big),
+  \label{eq:seq2seq}
+\end{equation}
+với bộ giải mã chú ý chéo lên $\mathbf{H}$ ở mỗi lớp. Mô hình được huấn luyện bằng \emph{ép buộc giáo viên} (\eng{teacher forcing}): tại mỗi vị trí, bộ giải mã nhận tiền tố đúng $y_{<t}$ từ nhãn và tối thiểu hoá entropy chéo
+\begin{equation}
+  \mathcal{L}_{\text{CE}}(\theta) = -\sum_{t=1}^{L} \log p_\theta\big(y_t \mid y_{<t},\, \mathbf{H}\big).
+  \label{eq:teacher-forcing}
+\end{equation}
+So với CTC, cách tiếp cận này có ba lợi thế: (i) bộ giải mã là một mô hình ngôn ngữ có điều kiện, học được phụ thuộc giữa các token đầu ra; (ii) không cần giả định thứ tự đọc đơn điệu hay $T\ge U$, nên có thể mở rộng từ một dòng lên cả trang; (iii) đầu ra có thể là bất kỳ chuỗi nào, kể cả chuỗi có cấu trúc (JSON, markdown, toạ độ). Nhược điểm là \emph{thiên lệch phơi nhiễm} (\eng{exposure bias}): khi huấn luyện, mô hình luôn thấy tiền tố đúng, nhưng khi suy luận nó phải dựa trên tiền tố do chính nó sinh ra; một lỗi sớm có thể kéo theo chuỗi lỗi, và mô hình có thể rơi vào vòng lặp. Toàn bộ lập luận này áp dụng nguyên vẹn cho VLM, vốn cũng là một mô hình mã hoá--giải mã theo nghĩa rộng.
+
+\subsection{TrOCR}
+\label{sec:trocr}
+
+TrOCR~\cite{li2023trocr} là mô hình OCR mã hoá--giải mã thuần Transformer đầu tiên tận dụng các mô hình đã \emph{tiền huấn luyện} ở cả hai phía. Bộ mã hoá là một ViT được khởi tạo từ các mô hình ảnh tiền huấn luyện như BEiT~\cite{bao2022beit} hoặc DeiT; ảnh dòng được đưa về $384\times384$ và chia mảnh $16\times16$, cho $24\times24 = 576$ token ảnh. Bộ giải mã là một Transformer văn bản khởi tạo từ các mô hình ngôn ngữ tiền huấn luyện (RoBERTa, MiniLM), sinh token từ con. Mô hình được tiền huấn luyện trên lượng rất lớn ảnh dòng chữ in tổng hợp, rồi tinh chỉnh trên dữ liệu thật như bộ chữ viết tay tiếng Anh IAM~\cite{marti2002iam}. Kiến trúc được minh hoạ ở Hình~\ref{fig:trocr}: về cấu trúc, đây chính là Transformer mã hoá -- giải mã ở Hình~\ref{fig:transformer}, với đầu vào của bộ mã hoá là các mảnh ảnh thay cho token văn bản.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{trocr.pdf}
+\caption{Kiến trúc TrOCR: ảnh dòng được chia mảnh và đưa vào bộ mã hoá Transformer thị giác; bộ giải mã Transformer văn bản sinh lần lượt các token từ con\nguon{Li và cộng sự~\cite{li2023trocr}}}
+\label{fig:trocr}
+\end{figure}
+
+TrOCR minh hoạ hai ý tưởng sẽ trở thành trung tâm của VLM: \textbf{(1)} bộ giải mã đã được tiền huấn luyện như một mô hình ngôn ngữ nên mang sẵn tri thức ngôn ngữ, giúp đọc chữ viết tay tốt hơn hẳn các mô hình học từ đầu; \textbf{(2)} tiền huấn luyện quy mô lớn trên dữ liệu tổng hợp rồi tinh chỉnh trên ít dữ liệu thật là một chiến lược hiệu quả. Tuy vậy, TrOCR vẫn làm việc ở mức dòng, nên vẫn cần một bộ phát hiện dòng như trong Hình~\ref{fig:twostage}.
+
+\subsection{Nhận dạng mức đoạn và mức trang}
+
+Để bỏ bước phân đoạn dòng, Bluche~\cite{bluche2016} đề xuất mô hình dùng cơ chế chú ý để \emph{ngầm} chọn từng dòng trong ảnh đoạn văn rồi nhận dạng nó, học đồng thời phân đoạn và nhận dạng. DAN~\cite{coquenet2023dan} mở rộng lên cả trang: một bộ mã hoá tích chập toàn phần sinh bản đồ đặc trưng hai chiều của trang, và một bộ giải mã Transformer sinh lần lượt ký tự cùng các token bố cục đặc biệt (bắt đầu/kết thúc dòng, đoạn, mục), học thứ tự đọc từ dữ liệu. Các kết quả này cho thấy nhận dạng mức trang có thể đạt độ chính xác tương đương hoặc tốt hơn quy trình phân đoạn -- nhận dạng hai bước nhờ tránh được sai số lan truyền~\eqref{eq:error-prop} --- một gợi ý rằng lợi ích của việc cắt dòng với VLM không phải điều hiển nhiên.
+
+\subsection{Mô hình hiểu tài liệu không dùng OCR trung gian}
+\label{sec:ocrfree}
+
+Một nhánh song song hướng tới \emph{hiểu tài liệu} (trích thông tin, trả lời câu hỏi) mà không cần một bước OCR riêng.
+
+\paragraph{Donut.} Donut~\cite{kim2022donut} gồm bộ mã hoá Swin Transformer~\cite{liu2021swin} và bộ giải mã kiểu BART~\cite{lewis2020bart}. Điểm then chốt là nhiệm vụ tiền huấn luyện: \emph{đọc toàn bộ chữ trong ảnh tài liệu theo thứ tự từ trên xuống, trái sang phải} --- tức một nhiệm vụ OCR “giả” --- trên ảnh tài liệu thật và ảnh sinh bởi bộ tổng hợp SynthDoG. Sau tiền huấn luyện, mô hình được tinh chỉnh để sinh trực tiếp chuỗi có cấu trúc (các trường thông tin dạng JSON) từ ảnh. Donut cho thấy \emph{năng lực đọc chữ có thể được huấn luyện như một nhiệm vụ sinh văn bản thuần tuý}, không cần nhãn vị trí ký tự hay dòng. Hình~\ref{fig:donut} cho thấy cùng một mô hình, chỉ cần đổi câu lệnh đầu vào (phân loại, hỏi đáp, trích thông tin), đã sinh ra các chuỗi đầu ra khác nhau --- một hình thức sơ khai của việc “điều khiển bằng câu lệnh” ở VLM.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{donut.pdf}
+\caption{Donut: bộ mã hoá Transformer nhận ảnh tài liệu, bộ giải mã sinh chuỗi token có cấu trúc tuỳ theo câu lệnh, rồi chuyển thành JSON\nguon{Kim và cộng sự~\cite{kim2022donut}}}
+\label{fig:donut}
+\end{figure}
+
+\paragraph{Pix2Struct.} Pix2Struct~\cite{lee2023pix2struct} tiền huấn luyện bằng cách dự đoán mã HTML rút gọn của ảnh chụp trang web bị che một phần. Về kiến trúc, nó đề xuất đầu vào \emph{độ phân giải thay đổi}: thay vì ép ảnh về kích thước vuông cố định (làm méo chữ), ảnh được co giãn \emph{giữ nguyên tỉ lệ} sao cho số mảnh không vượt ngân sách cho trước, và mỗi mảnh mang mã hoá vị trí hai chiều (hàng, cột). Ý tưởng này về sau được dùng trong nhiều VLM đọc tài liệu.
+
+\paragraph{Nougat.} Nougat~\cite{blecher2023nougat} huấn luyện mô hình Swin + mBART để chuyển trang tài liệu học thuật thành markdown kèm công thức. Các tác giả ghi nhận một dạng thất bại đặc trưng của mô hình sinh tự hồi quy khi đọc trang dài: \emph{vòng lặp lặp lại} --- mô hình lặp đi lặp lại một câu hoặc một dòng cho tới khi hết độ dài tối đa --- và phải dùng heuristic phát hiện lặp khi suy luận. Đây chính là dạng lỗi “ảo giác do lặp” mà hệ thống độ đo của khoá luận phát hiện (Mục~\ref{sec:failure}).
+
+\subsection{Từ OCR chuyên biệt tới mô hình ngôn ngữ thị giác}
+
+Bảng~\ref{tab:ocr-compare} tóm tắt sự chuyển dịch qua các thế hệ. Có thể thấy mỗi bước tiến đều theo cùng một hướng: \emph{gộp dần các bước thủ công vào một mô hình}, \emph{mở rộng đơn vị đầu vào} từ ký tự lên dòng rồi lên trang, và \emph{tăng dần vai trò của tri thức ngôn ngữ} trong bộ giải mã. VLM là điểm cuối tự nhiên của xu hướng này: bộ giải mã không còn là một mô hình ngôn ngữ nhỏ huấn luyện riêng cho OCR, mà là một mô hình ngôn ngữ lớn đa năng; và nhiệm vụ không còn được cố định lúc huấn luyện, mà được mô tả bằng câu lệnh lúc sử dụng.
+
+\begin{table}[htbp]
+\centering
+\caption{So sánh các thế hệ phương pháp nhận dạng chữ}
+\label{tab:ocr-compare}
+\small
+\begin{tabularx}{\textwidth}{@{}p{2.5cm}XXXX@{}}
+\toprule
+\textbf{Tiêu chí} & \textbf{OCR hai giai đoạn (PP-OCR)} & \textbf{Mã hoá--giải mã mức dòng (TrOCR)} & \textbf{OCR-free mức trang (Donut, DAN)} & \textbf{VLM (Gemini, Gemma)}\\
+\midrule
+Đơn vị đầu vào & Dòng (sau phát hiện) & Dòng & Trang & Trang, nhiều ảnh\\
+Bộ giải mã & CTC, từng khung độc lập & Transformer văn bản tiền huấn luyện & Transformer (BART, mBART) & LLM hàng tỉ tham số\\
+Tri thức ngôn ngữ & Yếu (LM ngoài, tuỳ chọn) & Trung bình & Trung bình & Rất mạnh\\
+Đơn vị đầu ra & Ký tự & Từ con & Từ con & Từ con\\
+Nhiệm vụ & Cố định & Cố định & Cố định sau tinh chỉnh & Mô tả bằng câu lệnh\\
+Dữ liệu cần & Nhãn dòng + hộp & Nhãn dòng & Nhãn trang & Không cần (zero-shot)\\
+Vị trí đầu ra & Có, chính xác & Không & Hạn chế & Có thể yêu cầu (hộp bao)\\
+Dạng lỗi đặc trưng & Bỏ dòng do phát hiện, sai ký tự & Sai ký tự, trôi chú ý & Lặp, bỏ dòng & Ảo giác, sửa hộ, lặp, bỏ dòng\\
+Triển khai & Cục bộ, rất nhẹ & Cục bộ & Cục bộ & API hoặc GPU lớn\\
+\bottomrule
+\end{tabularx}
+\end{table}

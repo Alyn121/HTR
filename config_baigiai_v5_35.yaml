@@ -1,0 +1,22 @@
+model: gemini-3.5-flash-lite
+thinking_level: high
+workers: 6
+rpm_per_key: 5
+request_timeout: 120
+page_timeout: 360
+max_attempts: 3
+output: results_baigiai_v5_35
+system_instruction: Bạn chép nguyên văn chữ viết tay từ ảnh. Không giải bài, không
+  sửa lỗi chính tả hoặc kiến thức của người viết. Bỏ chữ đã bị gạch xóa. Không thêm
+  lời dẫn.
+prompts:
+  A: 'Chép phần VIẾT TAY của từng ô theo thứ tự từ trên xuống, mỗi ô bắt đầu bằng
+    "Câu <số in sẵn bên trái>: ". Ô không có nội dung giữ nguyên dòng "Câu <số>:".
+    Giữ chữ viết tắt và lỗi của người viết. Bỏ chữ gạch xóa. Công thức dùng LaTeX,
+    công thức nằm trong câu chữ bọc $...$. Chỉ xuất các khối "Câu ...".'
+  B: 'Chép phần VIẾT TAY trong từng khối theo thứ tự từ trên xuống. Mỗi khối bắt đầu
+    bằng "Câu <số viết tay trong hai ô vuông bên trái>: ". Hai ô vuông trống ghi "Câu
+    ?:"; không lấy số từ cột ô tròn, không tự đánh số thứ tự. Khối không có bài làm
+    chỉ xuất dòng "Câu <số>:". Bỏ chữ gạch xóa, giữ nguyên lỗi của người viết. Công
+    thức dùng LaTeX; dòng thuần công thức không bọc $, phần công thức trong câu chữ
+    bọc $...$. Chỉ xuất các khối "Câu ...".'

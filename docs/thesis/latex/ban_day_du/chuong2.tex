@@ -1,0 +1,118 @@
+% =====================================================================
+\chapter{Cơ sở lý thuyết và các nghiên cứu liên quan}
+\label{chap:theory}
+% =====================================================================
+
+Chương này trình bày các kiến thức nền tảng cần thiết để hiểu phương pháp ở Chương 3, theo đúng trình tự phát triển của lĩnh vực: từ bài toán, qua các hệ thống OCR chuyên biệt, tới mô hình ngôn ngữ thị giác lớn. Mục~\ref{sec:htr} và~\ref{sec:tiengviet} giới thiệu bài toán nhận dạng chữ viết tay và những khó khăn riêng của chữ viết tiếng Việt. Mục~\ref{sec:hocsau} tóm tắt các khối xây dựng của học sâu được dùng lại xuyên suốt chương: mạng tích chập, mạng hồi quy, cơ chế chú ý, Transformer, Vision Transformer và token hoá văn bản. Mục~\ref{sec:ocr2stage} phân tích hệ thống OCR hai giai đoạn phát hiện -- nhận dạng, lấy PaddleOCR làm ví dụ trung tâm. Mục~\ref{sec:encdec} trình bày các mô hình mã hoá--giải mã và mô hình OCR không trung gian, là cầu nối giữa OCR chuyên biệt và VLM. Mục~\ref{sec:llm} và~\ref{sec:vlm} trình bày mô hình ngôn ngữ lớn và cơ chế giúp VLM đọc được chữ trong ảnh. Các mục còn lại trình bày kỹ thuật câu lệnh, chiến lược xử lý ảnh đầu vào, hệ thống độ đo, đánh giá độ bền vững, hạn mức API và các nghiên cứu liên quan.
+
+% ---------------------------------------------------------------------
+\section{Bài toán nhận dạng chữ viết tay}
+\label{sec:htr}
+% ---------------------------------------------------------------------
+
+\subsection{Khái niệm và phân loại}
+
+Nhận dạng ký tự quang học (OCR) là bài toán chuyển ảnh chứa chữ thành chuỗi ký tự máy tính xử lý được. Khi chữ trong ảnh là chữ viết tay, bài toán được gọi là nhận dạng chữ viết tay (HTR). Plamondon và Srihari~\cite{plamondon2000} phân biệt hai dạng:
+
+\begin{itemize}
+  \item \textbf{Trực tuyến} (\eng{online}): tín hiệu đầu vào là quỹ đạo của đầu bút theo thời gian, thu từ bảng vẽ điện tử hoặc màn hình cảm ứng. Thông tin về thứ tự và hướng nét giúp bài toán dễ hơn đáng kể.
+  \item \textbf{Ngoại tuyến} (\eng{offline}): đầu vào chỉ là ảnh tĩnh của trang giấy, thu bằng máy quét hoặc máy ảnh. Mọi thông tin động của nét bút đã mất. Khoá luận thuộc dạng này.
+\end{itemize}
+
+Theo đơn vị nhận dạng, HTR ngoại tuyến lại chia thành các mức: ký tự rời, từ, dòng, đoạn và toàn trang. Đơn vị càng lớn thì mô hình càng phải tự giải quyết thêm các bài toán phụ: tách từ khỏi dòng, tách dòng khỏi trang, xác định thứ tự đọc. Phần lớn các hệ thống học sâu kinh điển làm việc ở \textbf{mức dòng}, và giả định đã có một bước phân đoạn trang thành dòng từ trước~\cite{shi2017crnn}. Các hệ thống gần đây bắt đầu hướng tới nhận dạng \textbf{mức đoạn và mức trang} trực tiếp~\cite{bluche2016,coquenet2023dan}, và VLM tự nhiên thuộc nhóm này.
+
+Về mặt hình thức, gọi $\mathcal{A}$ là bảng ký tự (\eng{alphabet}) và $\mathcal{A}^*$ là tập mọi chuỗi hữu hạn trên $\mathcal{A}$. Bài toán HTR là tìm chuỗi có xác suất hậu nghiệm lớn nhất khi biết ảnh:
+\begin{equation}
+  \hat{y} = \operatorname*{arg\,max}_{y \in \mathcal{A}^*} \; p(y \mid I).
+  \label{eq:htr-map}
+\end{equation}
+Mọi phương pháp trình bày trong chương này đều có thể xem là những cách khác nhau để \emph{mô hình hoá} $p(y\mid I)$ và \emph{tìm kiếm} gần đúng lời giải của~\eqref{eq:htr-map}. Theo quy tắc Bayes, $p(y\mid I) \propto p(I\mid y)\,p(y)$: thành phần $p(I\mid y)$ đo mức “khớp” giữa ảnh và chuỗi (mô hình quang học), còn $p(y)$ đo mức “hợp lý” của chuỗi về mặt ngôn ngữ (mô hình ngôn ngữ). Cách hiểu này, gọi là mô hình kênh nhiễu (\eng{noisy channel}), sẽ giúp giải thích ở Mục~\ref{sec:vlm} vì sao VLM vừa đọc chữ viết tháu tốt hơn, vừa dễ “bịa” hơn các hệ thống OCR truyền thống.
+
+\subsection{Các thách thức của chữ viết tay}
+
+Các nguồn khó khăn chính của HTR ngoại tuyến có thể nhóm thành bốn loại:
+
+\begin{enumerate}
+  \item \textbf{Biến thiên giữa người viết và trong cùng người viết:} hình dạng, độ nghiêng, kích thước, khoảng cách ký tự thay đổi rất lớn. Cùng một chữ “a” có thể được viết theo nhiều cách hoàn toàn khác nhau.
+  \item \textbf{Nét liền và chồng lấn:} chữ thường được viết liền nét nên không có ranh giới rõ giữa các ký tự; phần nhô lên của chữ ở dòng dưới (nét của “h”, “k”, “l”) và phần kéo xuống của chữ ở dòng trên (nét của “g”, “y”, “p”) có thể chạm nhau, khiến việc tách dòng trở nên khó.
+  \item \textbf{Nhiễu của trang viết:} dòng kẻ, ô li, lề, vết bẩn, mực thấm qua mặt sau, gạch xoá, viết chèn, chữ bị cắt ở mép ảnh.
+  \item \textbf{Điều kiện thu nhận ảnh:} ảnh chụp bằng điện thoại thường bị mờ do rung, thiếu sáng hoặc sáng không đều, nghiêng phối cảnh, nén JPEG mạnh.
+\end{enumerate}
+
+Một đặc điểm quan trọng của chữ viết tay là con người đọc được chữ viết tháu nhờ \textbf{ngữ cảnh ngôn ngữ}: nhìn thấy “tôi đi h\ldots” thì dễ đoán từ tiếp theo là “học”. Đây chính là lý do các mô hình có thành phần ngôn ngữ mạnh --- từ mô hình ngôn ngữ $n$-gram gắn vào bộ giải mã CTC tới mô hình ngôn ngữ lớn --- thường vượt trội ở chữ viết tay. Đồng thời, đây cũng là nguồn gốc của một loại lỗi nguy hiểm: mô hình “sửa hộ” người viết, thay chữ sai chính tả bằng chữ đúng, hoặc bịa ra nội dung hợp lý nhưng không có trong ảnh. Với mục đích số hoá trung thực, cả hai hành vi này đều là lỗi.
+
+% ---------------------------------------------------------------------
+\section{Đặc thù của chữ viết tiếng Việt}
+\label{sec:tiengviet}
+% ---------------------------------------------------------------------
+
+\subsection{Hệ thống chữ cái, dấu phụ và dấu thanh}
+
+Chữ Quốc ngữ dùng bảng chữ cái Latinh mở rộng gồm 29 chữ cái, trong đó có 12 nguyên âm đơn (a, ă, â, e, ê, i, o, ô, ơ, u, ư, y). Bảy chữ ă, â, ê, ô, ơ, ư, đ được tạo từ chữ Latinh gốc bằng \textbf{dấu phụ} (dấu mũ, dấu trăng, dấu móc, gạch ngang). Ngoài ra, tiếng Việt có sáu thanh điệu, trong đó thanh ngang không có dấu, năm thanh còn lại được ghi bằng \textbf{dấu thanh} đặt trên hoặc dưới nguyên âm: sắc (á), huyền (à), hỏi (ả), ngã (ã), nặng (ạ). Kết hợp 12 nguyên âm với sáu thanh cho ra 72 dạng chữ thường khác nhau của nguyên âm (Bảng~\ref{tab:nguyenam}), trong đó nhiều dạng mang tới hai dấu cùng lúc như “ệ”, “ở”, “ữ”. Tính cả chữ hoa, chỉ riêng phần nguyên âm đã có 144 lớp ký tự.
+
+\begin{table}[htbp]
+\centering
+\caption{Mười hai nguyên âm tiếng Việt kết hợp với sáu thanh điệu}
+\label{tab:nguyenam}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Nguyên âm} & \textbf{Ngang} & \textbf{Sắc} & \textbf{Huyền} & \textbf{Hỏi} & \textbf{Ngã} & \textbf{Nặng}\\
+\midrule
+a & a & á & à & ả & ã & ạ\\
+ă & ă & ắ & ằ & ẳ & ẵ & ặ\\
+â & â & ấ & ầ & ẩ & ẫ & ậ\\
+e & e & é & è & ẻ & ẽ & ẹ\\
+ê & ê & ế & ề & ể & ễ & ệ\\
+i & i & í & ì & ỉ & ĩ & ị\\
+o & o & ó & ò & ỏ & õ & ọ\\
+ô & ô & ố & ồ & ổ & ỗ & ộ\\
+ơ & ơ & ớ & ờ & ở & ỡ & ợ\\
+u & u & ú & ù & ủ & ũ & ụ\\
+ư & ư & ứ & ừ & ử & ữ & ự\\
+y & y & ý & ỳ & ỷ & ỹ & ỵ\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Hệ quả đối với nhận dạng:
+
+\begin{itemize}
+  \item \textbf{Không gian nhãn lớn:} bộ ký tự cần nhận dạng lớn hơn nhiều so với tiếng Anh; nhiều lớp chỉ khác nhau ở một nét nhỏ. Với các hệ thống phân loại theo ký tự như CRNN, điều này làm tăng số lớp đầu ra và đòi hỏi nhiều dữ liệu hơn cho mỗi lớp.
+  \item \textbf{Thông tin nằm ở nét nhỏ:} dấu thanh thường chỉ chiếm vài điểm ảnh (Hình~\ref{fig:zoom}). Trong một ảnh $448\times448$ chứa hơn 30 dòng, mỗi dòng cao khoảng 12 điểm ảnh, dấu thanh có thể chỉ còn một hai điểm ảnh --- rất dễ bị mất khi mô hình giảm độ phân giải ảnh ở bước mã hoá.
+  \item \textbf{Cặp dễ nhầm:} trong chữ viết tay, dấu hỏi và dấu ngã, dấu sắc và dấu huyền, “ơ” và “o”, “ư” và “u”, “d” và “đ” thường bị viết lẫn hoặc rất khó phân biệt. Ngoài ra còn các cặp nét dễ nhầm chung của chữ Latinh viết tay như u -- n, o -- a, c -- e, r -- v, h -- b, và các cặp phụ âm ghép ch -- nh, th -- nh.
+  \item \textbf{Dấu mang nghĩa:} khác với tiếng Pháp hay tiếng Đức, nơi mất dấu phần lớn vẫn đọc hiểu được, ở tiếng Việt mất hoặc sai dấu làm đổi nghĩa từ, nên lỗi dấu không thể bỏ qua khi đánh giá.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.3\textwidth}\centering
+  \includegraphics[width=\linewidth]{zoom_page.jpg}\caption{Ảnh gốc $448\times448$}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.66\textwidth}\centering
+  \includegraphics[width=\linewidth]{zoom_crop.png}\caption{Vùng khoanh đỏ ($250\times36$ điểm ảnh) phóng to 4 lần}
+\end{subfigure}
+\caption{Kích thước thực của dấu thanh trong ảnh dữ liệu: cụm “vùng biển miền Bắc Việt Nam” cao chưa tới 30 điểm ảnh, các dấu huyền, hỏi, sắc, nặng chỉ là những nét dài vài điểm ảnh}
+\label{fig:zoom}
+\end{figure}
+
+\subsection{Biểu diễn Unicode}
+\label{sec:unicode}
+
+Mỗi ký tự có dấu của tiếng Việt có thể được mã hoá theo hai cách trong Unicode:
+\begin{itemize}
+  \item \textbf{Dựng sẵn} (\eng{precomposed}): một điểm mã duy nhất, ví dụ “ế” là U+1EBF.
+  \item \textbf{Tổ hợp} (\eng{decomposed}): chữ gốc cộng các dấu kết hợp, ví dụ “ế” = “e” (U+0065) + dấu mũ kết hợp (U+0302) + dấu sắc kết hợp (U+0301); “ệ” = “e” + dấu nặng kết hợp (U+0323) + dấu mũ kết hợp (U+0302), theo thứ tự chính tắc của Unicode.
+\end{itemize}
+
+Hai cách hiển thị giống hệt nhau nhưng là hai chuỗi khác nhau về mặt máy tính: “Việt” ở dạng dựng sẵn gồm 4 điểm mã, còn ở dạng tổ hợp gồm 6 điểm mã. Nếu văn bản chuẩn dùng dạng dựng sẵn còn mô hình trả về dạng tổ hợp (hoặc ngược lại), phép so sánh chuỗi sẽ báo lỗi ở những ký tự thực ra đã được đọc đúng. Chuẩn Unicode định nghĩa hai dạng chuẩn hoá chính tắc: NFC (ưu tiên dạng dựng sẵn) và NFD (tách hết thành dạng tổ hợp). Vì vậy, \textbf{chuẩn hoá NFC cho cả dự đoán lẫn văn bản chuẩn là bước bắt buộc} trước khi tính bất kỳ độ đo nào. Ngược lại, dạng NFD lại hữu ích để \textbf{bỏ dấu}: tách chuỗi thành NFD, loại mọi ký tự thuộc lớp dấu kết hợp, rồi ghép lại bằng NFC, cộng thêm quy đổi riêng “đ” $\to$ “d” (vì “đ” không phân rã thành “d” cộng một dấu kết hợp trong Unicode). Đây là cơ sở của độ đo CER không dấu ở Mục~\ref{sec:cer-nd}.
+
+Cách mã hoá còn ảnh hưởng tới \emph{số token} khi văn bản đi qua mô hình ngôn ngữ (Mục~\ref{sec:token}): trong mã UTF-8, “ệ” dựng sẵn chiếm 3 byte, trong khi “e” chỉ chiếm 1 byte; một âm tiết tiếng Việt có dấu vì vậy thường dài hơn về byte và dễ bị tách thành nhiều token hơn so với một từ tiếng Anh cùng số chữ cái.
+
+\subsection{Âm tiết và từ}
+
+Tiếng Việt là ngôn ngữ đơn lập, chữ viết tách rời theo \textbf{âm tiết}: “học sinh” gồm hai âm tiết cách nhau bởi khoảng trắng, dù về mặt ngữ nghĩa là một từ ghép. Muốn xác định ranh giới từ ghép phải dùng một bộ tách từ (\eng{word segmenter}) riêng, mà các bộ này có sai số và mỗi bộ cho kết quả một khác. Điều này ảnh hưởng trực tiếp tới độ đo WER (Mục~\ref{sec:wer}). Mặt khác, cấu trúc âm tiết tiếng Việt khá chặt (phụ âm đầu -- vần -- thanh), nên tập âm tiết hợp lệ là hữu hạn và tương đối nhỏ; đây là một tri thức ngôn ngữ mạnh mà mô hình ngôn ngữ có thể khai thác để sửa lỗi nhận dạng, nhưng cũng là nguồn gốc của xu hướng “chuẩn hoá” chữ sai chính tả của người viết.
+
+\input{chapters/c2_hocsau}
+\input{chapters/c2_ocr}
+\input{chapters/c2_vlm}
+\input{chapters/c2_danhgia}

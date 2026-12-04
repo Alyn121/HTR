@@ -1,0 +1,172 @@
+% =====================================================================
+\chapter{Giới thiệu}
+\label{chap:intro}
+% =====================================================================
+
+\section{Bối cảnh và tính cấp thiết của đề tài}
+\label{sec:boicanh}
+
+Chữ viết tay vẫn là một kênh lưu giữ thông tin phổ biến ở Việt Nam, dù quá trình chuyển đổi số đã diễn ra mạnh mẽ trong hơn một thập kỷ qua. Bài làm của học sinh, sinh viên, phiếu khảo sát, đơn từ hành chính, biên bản, sổ sách, ghi chép cá nhân và rất nhiều tài liệu lưu trữ vẫn được tạo ra trên giấy bằng tay. Để khối tài liệu này có thể được tìm kiếm, thống kê, chấm điểm tự động hay đưa vào các hệ thống quản lý, bước đầu tiên và bắt buộc là chuyển ảnh chụp hoặc ảnh quét của trang viết thành văn bản số. Bài toán đó được gọi là \emph{nhận dạng chữ viết tay ngoại tuyến} (\eng{offline Handwritten Text Recognition} -- HTR), một nhánh khó của nhận dạng ký tự quang học (\eng{Optical Character Recognition} -- OCR)~\cite{plamondon2000}.
+
+So với chữ in, chữ viết tay khó nhận dạng hơn nhiều. Mỗi người có một nét chữ riêng; cùng một người cũng viết khác nhau tuỳ tốc độ, tâm trạng và dụng cụ viết. Các ký tự thường dính liền, nghiêng lệch, chồng lên dòng trên hoặc dòng dưới; trang viết có thể có gạch xoá, viết chèn, dòng kẻ ô li, lề đỏ hay vết mực loang. Với tiếng Việt, độ khó còn tăng thêm một bậc: hệ chữ Quốc ngữ sử dụng dày đặc dấu phụ (ă, â, ê, ô, ơ, ư, đ) và năm dấu thanh (sắc, huyền, hỏi, ngã, nặng). Các dấu này thường chỉ là vài nét nhỏ nằm trên hoặc dưới nguyên âm, nhưng lại mang nghĩa: “ma”, “mà”, “má”, “mả”, “mã”, “mạ” là sáu từ khác nhau. Một hệ thống đọc đúng mặt chữ nhưng sai dấu vẫn cho ra văn bản sai nghĩa.
+
+Trong nhiều năm, các hệ thống OCR được xây dựng theo kiến trúc \emph{nhiều giai đoạn chuyên biệt}. Điển hình là bộ công cụ mã nguồn mở PaddleOCR~\cite{du2020ppocr,li2022ppocrv3,cui2025paddleocr3}: một mô hình phát hiện vùng chữ dựa trên phân đoạn ảnh (DB~\cite{liao2020db}) tìm các dòng văn bản, một bộ phân loại hướng xoay dòng về đúng chiều, và một mô hình nhận dạng dòng (CRNN~\cite{shi2017crnn} hoặc SVTR~\cite{du2022svtr}) được huấn luyện với hàm mất mát CTC~\cite{graves2006ctc} để chuyển từng ảnh dòng thành chuỗi ký tự. Song song, các mô hình mã hoá--giải mã dựa trên Transformer như TrOCR~\cite{li2023trocr} đạt độ chính xác cao trên chữ viết tay mức dòng. Các hướng này cho kết quả tốt trên đúng miền dữ liệu đã huấn luyện, nhưng đòi hỏi dữ liệu gán nhãn mức dòng, đòi hỏi một bước phát hiện và cắt dòng riêng trước khi nhận dạng, và thường suy giảm mạnh khi gặp bố cục hoặc nét chữ khác với dữ liệu huấn luyện. Với chữ viết tay tiếng Việt, nguồn dữ liệu có nhãn còn hạn chế, nên việc huấn luyện một hệ thống chuyên biệt chất lượng cao là một chi phí không nhỏ.
+
+Từ năm 2023, sự xuất hiện của các \emph{mô hình ngôn ngữ thị giác lớn} (\eng{Vision-Language Model} -- VLM), còn gọi là mô hình ngôn ngữ lớn đa phương thức, đã mở ra một cách tiếp cận khác hẳn~\cite{openai2023gpt4,alayrac2022flamingo,liu2023llava}. Một VLM gồm một bộ mã hoá ảnh gắn vào một mô hình ngôn ngữ lớn (LLM); nó nhận vào ảnh cùng một câu lệnh bằng ngôn ngữ tự nhiên và sinh ra văn bản trả lời. Chỉ bằng một câu lệnh như “Hãy chép lại toàn bộ chữ viết tay trong ảnh”, mô hình có thể đọc cả một trang viết mà không cần huấn luyện lại, không cần bước cắt dòng, và tận dụng được tri thức ngôn ngữ đã học để đoán đúng những từ viết tháu. Năng lực đọc chữ này không được thiết kế riêng mà “nổi lên” từ việc huấn luyện trên lượng rất lớn ảnh có chứa chữ. Tuy nhiên, các khảo sát gần đây cũng chỉ ra những điểm yếu đặc thù của VLM khi đọc chữ: bịa thêm nội dung không có trong ảnh (\eng{hallucination}), bỏ sót dòng, lặp dòng, và kém ổn định với chữ viết tay cũng như với ngôn ngữ ít tài nguyên~\cite{liu2024ocrbench}.
+
+Điều này đặt ra một câu hỏi thực tiễn cho bất kỳ tổ chức nào muốn số hoá tài liệu viết tay tiếng Việt: \textbf{có nên dùng VLM thương mại hoặc VLM trọng số mở qua API thay vì xây dựng một hệ thống OCR chuyên biệt, và nếu dùng thì nên dùng như thế nào để đạt độ chính xác cao nhất với chi phí chấp nhận được?} Câu hỏi này không có câu trả lời sẵn. Các bảng xếp hạng công khai chủ yếu đánh giá trên tiếng Anh và tiếng Trung, trên chữ in hoặc ảnh cảnh vật, hiếm khi có chữ viết tay tiếng Việt mức trang. Nhà cung cấp mô hình cũng không công bố độ chính xác cho trường hợp sử dụng cụ thể này.
+
+Bên cạnh độ chính xác, việc sử dụng VLM qua API còn kéo theo những vấn đề kỹ thuật mà các nghiên cứu OCR truyền thống không phải đối mặt: chi phí tính theo token, độ trễ mỗi yêu cầu chênh nhau hàng chục lần giữa các mô hình, hạn mức số yêu cầu mỗi phút và mỗi ngày, lỗi mạng và lỗi phía máy chủ. Một thí nghiệm đánh giá trên hàng nghìn ảnh nếu không được thiết kế cẩn thận rất dễ cho ra số liệu sai lệch. Chẳng hạn, nếu các ảnh bị lỗi do hết hạn mức bị tính như ảnh đọc sai, tỉ lệ lỗi ký tự có thể bị đội lên nhiều lần mà không phản ánh đúng năng lực của mô hình. Tương tự, nếu mô hình mở đầu câu trả lời bằng một lời dẫn kiểu “Dưới đây là nội dung trong ảnh:”, toàn bộ lời dẫn bị tính là lỗi, và con số đo được lúc đó phản ánh khả năng tuân thủ chỉ dẫn chứ không phải khả năng đọc chữ.
+
+Xuất phát từ bối cảnh trên, khoá luận xây dựng một quy trình đánh giá có hệ thống, tái lập được, cho bài toán nhận dạng chữ viết tay tiếng Việt mức trang bằng VLM; đồng thời khảo sát xem cách đưa ảnh vào mô hình --- nguyên trang, cắt thành từng dòng, hay kết hợp ảnh toàn trang với các mảnh phóng to --- ảnh hưởng thế nào tới độ chính xác, chi phí và độ trễ.
+
+\section{Khoảng trống nghiên cứu}
+\label{sec:gap}
+
+Thông qua việc tìm hiểu các công trình về OCR và HTR tiếng Việt cũng như về khả năng đọc chữ của VLM~\cite{li2023trocr,liu2024ocrbench,gemini2024v15,nguyen2022uithwdb}, khoá luận xác định bốn khoảng trống chính.
+
+\textbf{Thứ nhất, thiếu đánh giá có hệ thống về VLM trên chữ viết tay tiếng Việt mức trang.} Các công trình HTR tiếng Việt hiện có tập trung vào mô hình chuyên biệt huấn luyện trên ảnh dòng hoặc ảnh từ, ví dụ các thư viện dựa trên kiến trúc Transformer mã nguồn mở~\cite{vietocr} hay các bộ dữ liệu như UIT-HWDB~\cite{nguyen2022uithwdb}. Trong khi đó, các bộ đánh giá năng lực đọc chữ của VLM như OCRBench~\cite{liu2024ocrbench} chủ yếu gồm chữ in, ảnh cảnh vật và tài liệu tiếng Anh, tiếng Trung. Chưa có nghiên cứu nào đo một cách định lượng và trên cỡ mẫu đủ lớn xem các VLM thế hệ mới đọc trang viết tay tiếng Việt tốt đến đâu, và lỗi của chúng nằm ở đâu.
+
+\textbf{Thứ hai, các độ đo thông dụng không tách được lỗi đặc thù của tiếng Việt.} Tỉ lệ lỗi ký tự (CER) và tỉ lệ lỗi từ (WER) là hai độ đo phổ biến nhất, nhưng khi áp dụng nguyên xi cho tiếng Việt thì có hai vấn đề. Một là CER gộp chung lỗi “đọc sai chữ” và lỗi “đọc đúng chữ nhưng sai dấu”, trong khi hai loại lỗi này có bản chất và cách khắc phục khác nhau hoàn toàn: lỗi dấu có thể được sửa bằng kỹ thuật khôi phục dấu ở bước hậu xử lý, còn lỗi chữ thì không. Hai là WER phụ thuộc vào cách tách từ; tiếng Việt viết rời từng âm tiết nên “từ” theo khoảng trắng thực chất là âm tiết, và nếu không nói rõ điều này thì các con số WER giữa các công trình không so được với nhau.
+
+\textbf{Thứ ba, chưa rõ chiến lược đưa ảnh vào nào là tối ưu cho VLM.} Với OCR truyền thống như PaddleOCR, cắt trang thành từng dòng là bước bắt buộc. Với VLM, mô hình có thể đọc cả trang, nhưng việc phải giữ đúng thứ tự của hàng chục dòng trong một lần sinh được cho là nguồn gốc của lỗi bỏ dòng và lặp dòng. Ngược lại, cắt dòng lại làm mất ngữ cảnh xung quanh và nhân số yêu cầu gửi lên API lên hàng chục lần. Một hướng thứ ba là gửi đồng thời ảnh toàn trang và các mảnh phóng to trong cùng một yêu cầu, tương tự cơ chế chia ô độ phân giải cao bên trong một số VLM mã nguồn mở~\cite{liu2024llava15,li2024monkey,chen2024internvl15}. Ba hướng này chưa từng được so sánh trực tiếp với nhau trên cùng tập ảnh, cùng câu lệnh và cùng độ đo cho chữ viết tay tiếng Việt.
+
+\textbf{Thứ tư, thiếu một quy trình đánh giá tái lập được trong điều kiện ràng buộc của API.} Phần lớn các bài viết so sánh VLM chỉ chạy vài chục ảnh, không công bố cách xử lý lỗi, không phân biệt lỗi hạ tầng với lỗi nhận dạng, và không đảm bảo các mô hình được đánh giá trên cùng một tập ảnh. Khi quy mô lên tới hàng nghìn ảnh với hạn mức miễn phí vài yêu cầu mỗi phút, những chi tiết kỹ thuật này quyết định trực tiếp độ tin cậy của kết luận.
+
+Tính mới của khoá luận thể hiện ở việc lấp đồng thời bốn khoảng trống trên: xây dựng một quy trình đánh giá VLM cho chữ viết tay tiếng Việt mức trang, với bộ độ đo tách được lỗi dấu, so sánh trực tiếp ba chiến lược xử lý ảnh đầu vào, và đảm bảo so sánh công bằng giữa các mô hình trong điều kiện hạn mức API chặt chẽ.
+
+\section{Mục tiêu và câu hỏi nghiên cứu}
+\label{sec:muctieu}
+
+\subsection{Mục tiêu nghiên cứu}
+
+Khoá luận hướng tới việc đánh giá định lượng khả năng nhận dạng chữ viết tay tiếng Việt mức trang của các VLM hiện đại, và tìm hiểu các yếu tố ảnh hưởng tới độ chính xác đó. Cụ thể:
+
+\begin{itemize}
+  \item Hệ thống hoá cơ sở lý thuyết của bài toán, từ các hệ thống OCR nhiều giai đoạn (phát hiện -- nhận dạng) như PaddleOCR, qua các mô hình mã hoá--giải mã Transformer, tới cơ chế giúp VLM đọc được chữ trong ảnh.
+  \item Xây dựng một quy trình đánh giá tự động, có khả năng chạy trên hàng nghìn ảnh qua API với nhiều khoá (\eng{API key}) và nhiều mô hình song song, chịu được gián đoạn, tiếp tục được khi bị dừng giữa chừng, và luôn so sánh các mô hình trên cùng một tập ảnh.
+  \item Xây dựng bộ độ đo phù hợp với tiếng Việt: CER có dấu, CER không dấu và tỉ lệ lỗi do dấu, WER mức âm tiết, khoảng cách chỉnh sửa chuẩn hoá (NED), tỉ lệ khớp tuyệt đối, cùng phân loại tự động các dạng thất bại (bịa nội dung, bị cắt cụt, từ chối trả lời, trả rỗng).
+  \item Đánh giá ba mô hình thuộc hai họ Gemini và Gemma trên tập dữ liệu chữ viết tay tiếng Việt công khai, với cùng câu lệnh và cùng cấu hình.
+  \item Hiện thực và so sánh ba chiến lược xử lý ảnh đầu vào: toàn trang, cắt dòng hai giai đoạn, và ghép đa tỉ lệ (\eng{multi-scale tiling}).
+  \item Phân tích điểm mạnh, điểm yếu của từng mô hình theo độ dài văn bản, thể loại nội dung và chất lượng ảnh.
+\end{itemize}
+
+\subsection{Câu hỏi nghiên cứu}
+
+Trên cơ sở các mục tiêu nêu trên, khoá luận tập trung trả lời bốn câu hỏi nghiên cứu (\eng{Research Question} -- RQ):
+
+\begin{description}[leftmargin=1.2cm,labelindent=0cm]
+  \item[RQ1.] Các VLM hiện đại, dùng theo kiểu không huấn luyện thêm (\eng{zero-shot}) qua API, đạt độ chính xác bao nhiêu khi đọc trang chữ viết tay tiếng Việt? Trong số lỗi của chúng, bao nhiêu phần là lỗi dấu thanh, bao nhiêu phần là lỗi mặt chữ?
+  \item[RQ2.] Chiến lược đưa ảnh vào mô hình (toàn trang, cắt dòng, ghép đa tỉ lệ) ảnh hưởng thế nào tới độ chính xác, chi phí và độ trễ? Có sự đánh đổi nào giữa ba đại lượng này không?
+  \item[RQ3.] Độ chính xác của các mô hình thay đổi thế nào theo độ dài văn bản, thể loại nội dung (bài văn, thơ -- văn vần, bài luyện chữ) và chất lượng ảnh (độ nét, độ sáng, độ tương phản)?
+  \item[RQ4.] Cần thiết kế quy trình đánh giá như thế nào để số liệu thu được phản ánh đúng năng lực nhận dạng của mô hình, không bị nhiễu bởi lỗi hạ tầng và giới hạn hạn mức của API?
+\end{description}
+
+Ba câu hỏi đầu là câu hỏi về \emph{kết quả}; câu hỏi thứ tư là câu hỏi về \emph{phương pháp}, và là điều kiện để ba câu hỏi đầu có câu trả lời đáng tin cậy.
+
+\section{Phát biểu bài toán}
+\label{sec:phatbieu}
+
+Phần này hình thức hoá bài toán đánh giá để các chương sau có một hệ ký hiệu thống nhất.
+
+\paragraph{Ký hiệu.} Gọi $\mathcal{D} = \{(I_i, y_i)\}_{i=1}^{N}$ là tập dữ liệu gồm $N$ cặp, trong đó $I_i$ là ảnh một trang chữ viết tay và $y_i$ là văn bản chuẩn (\eng{ground truth}) tương ứng, gồm nhiều dòng phân tách bằng ký tự xuống dòng. Gọi $\mathcal{M}$ là tập các VLM được đánh giá, $\mathcal{S} = \{\sFull, \sLine, \sTile\}$ là tập các chiến lược xử lý ảnh đầu vào, và $p$ là câu lệnh (\eng{prompt}) cùng chỉ dẫn hệ thống (\eng{system instruction}) được giữ cố định trong suốt quá trình so sánh.
+
+\paragraph{Hàm nhận dạng.} Với mỗi mô hình $m \in \mathcal{M}$ và chiến lược $s \in \mathcal{S}$, quá trình nhận dạng một ảnh là một ánh xạ
+\begin{equation}
+  \hat{y}_i^{(m,s)} = f_{m,s}(I_i;\, p),
+  \label{eq:fms}
+\end{equation}
+trong đó $f_{m,s}$ gồm hai phần: một phép biến đổi ảnh $T_s$ biến ảnh gốc thành một hoặc nhiều đầu vào gửi lên mô hình, và một phép gộp $G_s$ ghép các đầu ra lại thành một văn bản:
+\begin{equation}
+  f_{m,s}(I;\,p) = G_s\Big(\big\{\, m(J, p_J) \;:\; J \in T_s(I) \,\big\}\Big).
+  \label{eq:fms-decomp}
+\end{equation}
+Ba chiến lược tương ứng với ba cách chọn $(T_s, G_s)$:
+\begin{itemize}
+  \item \sFull: $T(I) = \{I\}$, một yêu cầu duy nhất, $G$ là phép đồng nhất.
+  \item \sLine: $T(I) = \{I[b_1], \dots, I[b_K]\}$, trong đó $b_1,\dots,b_K$ là các hộp bao dòng do một mô hình phát hiện trả về, sắp theo thứ tự từ trên xuống; mỗi dòng là một yêu cầu; $G$ nối các kết quả bằng ký tự xuống dòng.
+  \item \sTile: $T(I) = \{(I, I[t_1], \dots, I[t_R])\}$, tức ảnh toàn trang cùng $R$ mảnh phóng to được gửi \emph{trong cùng một yêu cầu}; $G$ là phép đồng nhất.
+\end{itemize}
+
+\paragraph{Độ đo.} Chất lượng của một dự đoán được đo bằng tỉ lệ lỗi ký tự trên văn bản đã chuẩn hoá $\nu(\cdot)$ (chuẩn Unicode NFC, gộp khoảng trắng, chữ thường; chi tiết ở Mục~\ref{sec:dodo}):
+\begin{equation}
+  \CER(\hat{y}, y) = \frac{d_{\mathrm{L}}\big(\nu(\hat{y}),\, \nu(y)\big)}{|\nu(y)|},
+  \label{eq:cer-intro}
+\end{equation}
+với $d_{\mathrm{L}}$ là khoảng cách Levenshtein. Ở mức toàn tập, khoá luận dùng CER mức kho ngữ liệu (\eng{corpus-level}, hay \eng{micro}):
+\begin{equation}
+  \CER_{\text{corpus}}(m,s) = \frac{\sum_{i} d_{\mathrm{L}}\big(\nu(\hat{y}_i^{(m,s)}),\, \nu(y_i)\big)}{\sum_i |\nu(y_i)|}.
+  \label{eq:cer-corpus}
+\end{equation}
+Bên cạnh độ chính xác, mỗi cặp $(m,s)$ còn được đặc trưng bởi chi phí trung bình mỗi ảnh $C(m,s)$, quy đổi từ số token đầu vào và đầu ra theo bảng giá, và độ trễ $L(m,s)$, báo cáo bằng trung vị và phân vị 95.
+
+\paragraph{Ràng buộc.} Việc đánh giá diễn ra dưới các ràng buộc của môi trường API. Gọi $k$ là một khoá API và $r_m$ là hạn mức số yêu cầu mỗi phút của mô hình $m$:
+\begin{equation}
+  \forall (k, m),\ \forall t:\quad
+  \Big|\big\{\text{yêu cầu gửi bằng khoá } k \text{ tới } m \text{ trong } [t-60\,\text{s},\, t)\big\}\Big| \le r_{m},
+  \label{eq:rpm}
+\end{equation}
+cộng thêm hạn mức số yêu cầu mỗi ngày. Điều kiện công bằng yêu cầu mọi mô hình được so sánh trên cùng một tập chỉ số:
+\begin{equation}
+  \mathcal{I}_{\text{common}} = \bigcap_{m \in \mathcal{M}} \big\{\, i : \text{yêu cầu cho ảnh } i \text{ tới } m \text{ thành công} \,\big\}.
+  \label{eq:common}
+\end{equation}
+
+\paragraph{Tổng kết.} Kết hợp các thành phần trên, bài toán của khoá luận là \textbf{ước lượng tin cậy bộ ba} $\big(\CER_{\text{corpus}}, C, L\big)$ cho mọi cặp $(m, s) \in \mathcal{M} \times \mathcal{S}$ trên tập $\mathcal{I}_{\text{common}}$, dưới ràng buộc~\eqref{eq:rpm}; qua đó xác định mô hình và chiến lược nằm trên biên Pareto giữa độ chính xác và chi phí, và giải thích nguyên nhân khác biệt thông qua phân tích lỗi. Khác với các bài toán tối ưu hoá mô hình thông thường, ở đây tham số của mô hình không thay đổi; đối tượng được thiết kế là \emph{quy trình sử dụng mô hình}: chiến lược xử lý ảnh, câu lệnh, và quy trình đo.
+
+\section{Phạm vi nghiên cứu}
+\label{sec:phamvi}
+
+Để đảm bảo tính khả thi trong khuôn khổ một khoá luận và tính trung thực học thuật, khoá luận giới hạn phạm vi như sau.
+
+\begin{itemize}
+  \item \textbf{Dữ liệu:} bộ dữ liệu công khai \nolinkurl{5CD-AI/Viet-Handwriting-flash2} trên HuggingFace~\cite{viethandwriting}, gồm khoảng một trăm nghìn ảnh trang chữ viết tay tiếng Việt kèm văn bản chuẩn. Đo trên một mẫu ngẫu nhiên 200 ảnh cho thấy toàn bộ ảnh có kích thước $448\times448$ điểm ảnh; số dòng mỗi trang có trung vị 16, phân vị 90 là 37 và lớn nhất là 90, tức mỗi dòng chỉ cao khoảng 12 đến 28 điểm ảnh. Ảnh rất đa dạng về giấy viết, nét chữ và điều kiện chụp (Hình~\ref{fig:samples}). Các thí nghiệm so sánh chạy trên một tập con 3.000 ảnh được \emph{chọn lọc} theo tiêu chí rõ ràng: văn bản chuẩn dài 150--800 ký tự và 6--30 dòng; tỉ lệ chữ cái có dấu tiếng Việt tối thiểu 12\%; loại bỏ nhãn chứa công thức toán, nhiều chữ số hoặc có dấu hiệu nhãn rách mép; chỉ giữ ba thể loại thơ -- văn vần, bài văn và luyện chữ; ảnh không mờ (phương sai Laplace $\ge 500$), đủ tương phản (độ lệch chuẩn $\ge 28$) và độ sáng trung bình trong khoảng 90--220; sau đó lấy 3.000 ảnh có điểm chất lượng tổng hợp cao nhất. Như vậy, kết quả của khoá luận phản ánh năng lực của mô hình trên \emph{văn xuôi và văn vần tiếng Việt, ảnh chất lượng tốt}; kết luận không được suy rộng trực tiếp cho ảnh kém chất lượng hay nội dung toán học.
+  \item \textbf{Mô hình:} ba VLM gọi qua Gemini API của Google: \model{gemini-3.5-flash-lite}, \model{gemini-3.1-flash-lite} (họ Gemini, mã nguồn đóng) và \model{gemma-4-31b-it} (họ Gemma, trọng số mở). Khoá luận không huấn luyện hay tinh chỉnh (\eng{fine-tune}) mô hình nào; mọi mô hình được dùng ở chế độ không huấn luyện thêm. Các hệ thống OCR chuyên biệt như PaddleOCR được trình bày ở phần cơ sở lý thuyết để làm rõ bối cảnh và đối chiếu về nguyên lý.
+  \item \textbf{Chiến lược đầu vào:} ba chiến lược nêu ở Mục~\ref{sec:phatbieu}. Bước phát hiện dòng trong chiến lược cắt dòng cũng dùng VLM (\model{gemini-3.1-flash-lite}) chứ không dùng mô hình phân đoạn cục bộ, để không đưa thêm phụ thuộc học máy nặng vào hệ thống.
+  \item \textbf{Câu lệnh:} dùng một chỉ dẫn hệ thống chung và bộ câu lệnh theo thể loại nội dung; câu lệnh được giữ nguyên khi so sánh giữa các mô hình. Khoá luận không tối ưu câu lệnh riêng cho từng mô hình.
+  \item \textbf{Hạ tầng:} hạn mức miễn phí của Gemini API, khoảng 5 yêu cầu mỗi phút cho mỗi cặp (khoá, mô hình); nhiều khoá được dùng đồng thời. Chi phí được \emph{ước tính} theo bảng giá công bố tại thời điểm thực nghiệm, không phải số tiền thực trả.
+  \item \textbf{Độ đo:} độ chính xác mức ký tự và mức âm tiết so với văn bản chuẩn. Khoá luận không đánh giá độ đúng về bố cục (vị trí từng dòng trên trang), không phạt khác biệt ngắt dòng và chữ hoa -- thường, và không đánh giá chất lượng ngữ nghĩa ở mức cao hơn.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[t]{0.235\textwidth}\centering
+  \includegraphics[width=\linewidth]{sample_31265.jpg}\caption{Bài văn trên giấy ô li}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.235\textwidth}\centering
+  \includegraphics[width=\linewidth]{sample_27579.jpg}\caption{Bản sao chụp cũ, mờ}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.235\textwidth}\centering
+  \includegraphics[width=\linewidth]{sample_11285.jpg}\caption{Chữ viết trên bảng}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.235\textwidth}\centering
+  \includegraphics[width=\linewidth]{sample_74524.jpg}\caption{Bài luyện chữ}
+\end{subfigure}
+\caption{Một số ảnh trong tập thực nghiệm (kích thước gốc $448\times448$)\nguon{bộ dữ liệu \nolinkurl{5CD-AI/Viet-Handwriting-flash2}~\cite{viethandwriting}}}
+\label{fig:samples}
+\end{figure}
+
+\section{Đóng góp của khoá luận}
+\label{sec:donggop}
+
+Khoá luận có các đóng góp chính sau.
+
+\begin{enumerate}
+  \item \textbf{Hệ thống hoá cơ sở lý thuyết về cách máy đọc chữ}, từ hệ thống OCR hai giai đoạn (PaddleOCR với DB và CRNN/SVTR), qua mô hình mã hoá--giải mã (TrOCR, Donut), tới VLM; làm rõ cơ chế và giới hạn của từng hướng khi áp dụng cho chữ viết tay tiếng Việt, đặc biệt là vai trò của độ phân giải ảnh, số token thị giác và tri thức ngôn ngữ.
+  \item \textbf{Quy trình đánh giá VLM tái lập được cho OCR chữ viết tay.} Quy trình gọi API trực tiếp, lập lịch theo hạn mức của từng cặp (khoá, mô hình), phân biệt lỗi tạm thời (hết hạn mức phút), lỗi kéo dài (hết hạn mức ngày) và lỗi của cặp (khoá không có quyền với mô hình). Kết quả được ghi nối tiếp (\eng{append-only}) sau từng ảnh nên có thể dừng và tiếp tục bất cứ lúc nào mà không mất dữ liệu, và luôn báo cáo trên tập ảnh giao giữa các mô hình.
+  \item \textbf{Bộ độ đo chuyên biệt cho tiếng Việt.} Bên cạnh CER, WER, NED thông dụng, khoá luận đưa vào CER không dấu và tỉ lệ lỗi do dấu để tách lỗi dấu thanh khỏi lỗi mặt chữ; chốt WER ở mức âm tiết để số liệu không phụ thuộc bộ tách từ; và phân loại tự động năm dạng thất bại để giải thích nguyên nhân sai.
+  \item \textbf{So sánh trực tiếp ba chiến lược xử lý ảnh đầu vào} cho VLM trên cùng tập ảnh, cùng câu lệnh và cùng độ đo, kèm phân tích đánh đổi giữa độ chính xác, số yêu cầu, chi phí và độ trễ; cùng phân tích điểm mạnh, điểm yếu theo độ dài văn bản, thể loại nội dung và chất lượng ảnh.
+\end{enumerate}
+
+\section{Cấu trúc khoá luận}
+\label{sec:cautruc}
+
+Phần còn lại của khoá luận được tổ chức như sau:
+
+\begin{itemize}
+  \item \textbf{Chương~\ref{chap:intro} -- Giới thiệu.} Bối cảnh, khoảng trống nghiên cứu, mục tiêu, câu hỏi nghiên cứu, phát biểu bài toán, phạm vi và đóng góp.
+  \item \textbf{Chương~\ref{chap:theory} -- Cơ sở lý thuyết và các nghiên cứu liên quan.} Bài toán nhận dạng chữ viết tay và đặc thù tiếng Việt; nền tảng học sâu (CNN, LSTM, Transformer, ViT, token hoá); hệ thống OCR hai giai đoạn và PaddleOCR; mô hình mã hoá--giải mã và OCR không trung gian; mô hình ngôn ngữ lớn; VLM và cơ chế đọc chữ; kỹ thuật câu lệnh; chiến lược xử lý ảnh đầu vào; độ đo đánh giá; hạn mức API; và các nghiên cứu liên quan.
+  \item \textbf{Chương 3 -- Phương pháp và kiến trúc hệ thống.} Thiết kế chi tiết quy trình đánh giá, bộ lập lịch gọi API, ba chiến lược xử lý ảnh và cách tổ chức dữ liệu.
+  \item \textbf{Chương 4 -- Thực nghiệm và đánh giá.} Thiết lập thực nghiệm, kết quả, phân tích lỗi và thảo luận.
+  \item \textbf{Kết luận.} Tổng kết kết quả, hạn chế và hướng phát triển.
+\end{itemize}

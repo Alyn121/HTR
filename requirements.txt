@@ -1,0 +1,11 @@
+# Không dùng google-genai: SDK gửi API key qua header x-goog-api-key, key dạng
+# "AQ.*" bị backend trả 401 ACCESS_TOKEN_TYPE_UNSUPPORTED. src/inference.py gọi
+# REST bằng urllib (stdlib) với ?key= — đã kiểm chứng chạy được.
+Pillow>=10.0.0
+python-dotenv>=1.0.0
+pyyaml>=6.0
+jiwer>=3.0.0          # CER/WER + số sub/ins/del qua process_characters/process_words
+numpy>=1.24.0         # đo chất lượng ảnh (Laplacian variance)
+rich>=13.0.0
+pandas>=2.0.0
+rapidfuzz>=3.0.0     # edit operations and error taxonomy in offline audits

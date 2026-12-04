@@ -1,0 +1,251 @@
+# ============================================================
+# Pipeline Benchmark OCR Chữ Viết Tay - Gemini / Gemma Models
+# ============================================================
+
+# --- Models to benchmark ---
+# Tên phải khớp danh sách models.list của API, nếu không sẽ 404.
+# Kiểm tra tên khả dụng: python check_models.py
+models:
+  - gemini-3.5-flash-lite
+  - gemini-3.1-flash-lite
+  - gemma-4-31b-it
+
+# --- Dataset config ---
+dataset:
+  # Đường dẫn tương đối từ thư mục gốc project
+  images_dir: "data/_output_/Viet-OCR-images"
+  labels_dir: "data/_output_/Viet-OCR-labels"
+  split: "train"            # chạy trên toàn bộ 100K ảnh train
+  sample_size: null          # null = lấy hết, không sampling
+  random_seed: 42
+
+# --- OCR Prompts theo thể loại nội dung ---
+# Mỗi content_type (từ classify_train.py) dùng 1 prompt riêng.
+# Pipeline tự chọn prompt đúng loại cho mỗi ảnh; thiếu thì dùng "default".
+prompts:
+  default: |
+    Hãy đọc và chuyển đổi chính xác toàn bộ chữ viết tay trong ảnh này.
+
+    QUY TRÌNH SUY NGHĨ (THINKING PROCESS) CẦN THỰC HIỆN TRƯỚC KHI TRẢ LỜI:
+    - BƯỚC 1: Quét bố cục trang từ trên xuống dưới. Nhận diện rõ tiêu đề, các ô thông tin (Điểm, Lời phê, Đề bài...), dòng chữ chính và các chữ số.
+    - BƯỚC 2: Giám định chi tiết từng nét bút. Phân biệt cẩn thận các cặp nét chữ viết tay dễ nhầm lẫn:
+      * u - n | o - a | c - e | r - v | h - b | d - đ | ch - nh
+      * Dấu sắc (/) - dấu huyền (\) - dấu hỏi (?) - dấu ngã (~) - dấu nặng (.)
+      * Dấu mũ (ă, â, ê, ô) và dấu móc/râu (ơ, ư).
+    - BƯỚC 3: Dùng ngữ cảnh từ ngữ tiếng Việt để xác định các từ viết tháu, nhưng nếu người viết viết sai chính tả thì BẮT BUỘC giữ nguyên lỗi sai đó.
+    - BƯỚC 4: Rà soát Zero-Hallucination: Đảm bảo không bỏ sót bất kỳ dòng nào, không đọc lặp dòng, và không bịa thêm bất kỳ chữ nào.
+
+    Xuất kết quả cuối cùng: Chỉ văn bản thuần tuý, bảo toàn cách xuống dòng.
+
+  hành_chính: |
+    Ảnh này chứa văn bản hành chính / công văn / bài kiểm tra viết tay.
+    Hãy đọc và chuyển đổi chính xác toàn bộ nội dung:
+    - Đọc đầy đủ mọi phần: Tiêu đề, số hiệu, ngày tháng, ô Điểm, Lời phê, Đề bài, nội dung và chữ ký.
+    - Phân tích kỹ từng nét chữ và dấu thanh tiếng Việt trong suy nghĩ.
+    - Tuyệt đối không bỏ sót tiêu đề hay các ô thông tin ở đầu trang.
+    Giữ nguyên format xuống dòng và thứ tự như trong ảnh. Chỉ trả về text.
+
+  toán_khoa_học: |
+    Ảnh này chứa bài tập toán / khoa học viết tay: công thức, phương trình, ký hiệu, phép tính.
+    Hãy đọc chính xác toàn bộ text viết tay.
+    QUY TẮC CÔNG THỨC TOÁN:
+    - Giữ nguyên dạng text gốc (ví dụ: "x^2", "2/3", ">=", "alpha", "Delta").
+    - TUYỆT ĐỐI KHÔNG chuyển sang LaTeX (như \frac, \sqrt, $) hay MathML.
+    - Phân biệt cẩn thận chữ số và chữ cái (0 và O, 1 và l, 2 và z, 5 và s).
+    Chỉ trả về text đọc được, không giải bài, không thêm giải thích.
+
+  thơ_văn_vần: |
+    Ảnh này chứa bài thơ / văn vần / ca dao viết tay. Đặc điểm: nhiều dòng ngắn, có vần điệu.
+    Hãy suy nghĩ phân tích từng dòng thơ và dấu thanh cẩn thận:
+    - BẮT BUỘC ngắt dòng chính xác theo từng câu thơ trong ảnh, không gộp thành văn xuôi.
+    - Giữ nguyên khoảng cách thụt đầu dòng (nếu có) và chữ hoa đầu câu.
+    Chỉ trả về nội dung thơ, không thêm giải thích.
+
+  bài_văn: |
+    Ảnh này chứa bài văn / đoạn văn viết tay dài.
+    Hãy đọc chính xác toàn bộ nội dung:
+    - Phân tích cẩn thận từng nét bút của các từ viết nhanh, viết tháu.
+    - Giữ nguyên dấu câu, chữ hoa/thường, ngắt đoạn và xuống dòng.
+    - Không tóm tắt, không sửa lỗi ngữ pháp của người viết. Chỉ trả về text.
+
+  luyện_chữ: |
+    Ảnh này chứa bài tập viết / luyện chữ, thường có ký tự hoặc cụm từ lặp lại nhiều lần.
+    Hãy đọc chính xác từng ký tự, kể cả khi chúng lặp lại liên tiếp.
+    Giữ nguyên khoảng cách và dấu thanh. Chỉ trả về text đọc được.
+
+  tiếng_anh: |
+    This image contains handwritten text in English (or mixed Vietnamese-English).
+    Transcribe all handwritten text exactly as written, preserving spelling,
+    capitalization, punctuation, and line breaks. Output only the plain text.
+
+  ghi_chú: |
+    Ảnh này chứa ghi chú ngắn viết tay (vài từ đến 1-2 câu).
+    Hãy soi kỹ từng nét chữ và dấu thanh. Đọc chính xác toàn bộ text.
+    Chỉ trả về nội dung text.
+
+  văn_bản_chung: |
+    Hãy đọc và chuyển đổi chính xác toàn bộ chữ viết tay trong ảnh này.
+    Phân tích kỹ nét bút và dấu thanh tiếng Việt trong suy nghĩ trước khi xuất văn bản.
+    Giữ nguyên dấu thanh, chữ hoa/thường và cách xuống dòng.
+    Chỉ trả về nội dung text, không thêm giải thích.
+
+# --- API Rate Limiting ---
+rate_limit:
+  rpm_limit: 5            # Requests per minute của MỖI cặp (key, model)
+  concurrency: 64
+  max_retries: 5
+  cooldown_seconds: 65
+
+# --- Thinking level ---
+# "high" = tối đa hoá khả năng suy luận hình ảnh, phân tích nét chữ và dấu thanh.
+# ⚠ Gemma4 KHÔNG hỗ trợ tham số thinkingLevel của API — pipeline tự bỏ khi gọi Gemma,
+# nhưng Gemma tự động suy luận nhờ cấu trúc prompt CoT ở trên.
+thinking_level: "high"
+
+# --- System instruction ---
+system_instruction: |
+  Bạn là chuyên gia giám định tài liệu và phục chế chữ viết tay tiếng Việt cấp cao.
+  Mục tiêu duy nhất: Tái hiện 100% trung thực nội dung chữ viết tay từ hình ảnh thành văn bản số.
+
+  CÁC NGUYÊN TẮC BẤT DI BẤT DỊCH:
+  1. TRUNG THỰC TUYỆT ĐỐI: Giữ nguyên văn bản gốc, bao gồm cả lỗi chính tả của người viết, chữ viết tắt, viết hoa/thường, dấu câu và cấu trúc xuống dòng.
+  2. TUYỆT ĐỐI KHÔNG BIÊN TẬP: Không tự ý sửa lỗi ngữ pháp, không chuẩn hoá từ ngữ, không tự thêm thắt hoặc suy đoán từ ngữ không có nét chữ trong ảnh.
+  3. XỬ LÝ DẤU THANH: Tiếng Việt có 5 dấu thanh và các ký tự ă, â, ê, ô, ơ, ư, đ. Phải định vị chuẩn xác từng dấu thanh trên nguyên âm tương ứng.
+  4. ĐỊNH DẠNG ĐẦU RA: Chỉ trả về nội dung văn bản thuần túy (plain text). Không bao giờ thêm lời chào, giải thích, markdown codeblock (```) hay dấu ngoặc dẫn chứng.
+
+# --- Timeout riêng theo model (giây) ---
+timeouts:
+  gemini-3.5-flash-lite: 45
+  gemini-3.1-flash-lite: 60
+  gemma-4-31b-it: 300
+  gemini-3.6-flash: 120
+  default: 180
+
+# --- Bảng giá để quy đổi token → USD ---
+# USD trên 1 TRIỆU token.
+pricing:
+  gemini-3.1-flash-lite:
+    input: 0.10
+    output: 0.40
+  gemini-3.5-flash-lite:
+    input: 0.10
+    output: 0.40
+  gemini-3.6-flash:
+    input: 0.10
+    output: 0.40
+  gemma-4-31b-it:
+    input: 0.20
+    output: 0.80
+  default:
+    input: 0.30
+    output: 2.50
+
+# --- Chunking theo dòng (xem docs/superpowers/specs/2026-09-13-line-chunking-ocr-pipeline-design.md) ---
+chunking:
+  detector_model: gemini-3.1-flash-lite   # gemini-3.1-flash-lite theo yêu cầu user
+  detect_thinking_level: "high"           # thinking cao để định vị các dòng nhỏ
+  cache_dir: "results/chunking"
+  multi_pass: true           # chạy 2 pass detect (detect + verify) rồi merge để chống sót dòng
+  pad_ratio: 0.15            # nới box mỗi phía, theo tỉ lệ chiều cao dòng
+  max_lines: 80              # vượt ngưỡng ⇒ nghi model trả theo TỪ ⇒ fallback cả trang
+  min_line_height_ratio: 0.01
+  max_line_height_ratio: 0.90
+  merge_overlap_ratio: 0.5   # chồng lấn dọc > ngưỡng này ⇒ coi là cùng một dòng
+  min_crop_height: 0         # tắt fallback theo crop height (0 = tắt) — để OCR tự xử lý
+  single_box_area_threshold: 0.85  # chỉ fallback khi 1 box chiếm ≥85% ảnh
+
+  # ⚠ system_instruction ở trên ("Bạn là hệ thống OCR...") CHỐNG LẠI prompt detect —
+  # nó bắt model chỉ xuất text đọc được. Bước detect phải dùng chỉ dẫn riêng này.
+  detect_system_instruction: |
+    Bạn là hệ thống phân tích bố cục tài liệu. Chỉ xuất ra JSON đúng định dạng được yêu cầu,
+    không thêm lời dẫn, không giải thích, không dùng markdown.
+
+  detect_prompt: |
+    Ảnh này là một trang chữ viết tay kích thước 448×448 pixel.
+
+    NHIỆM VỤ: Xác định vị trí TỪNG DÒNG chữ viết tay, theo thứ tự từ TRÊN xuống DƯỚI.
+
+    ĐẶC ĐIỂM ẢNH:
+    - Trang thường có 10-40 dòng chữ
+    - Mỗi dòng cao khoảng 12-35 pixel
+    - Chữ viết tay nằm NGANG (dòng chạy từ TRÁI sang PHẢI)
+
+    QUY TẮC BẮT BUỘC:
+    1. LIỆT KÊ ĐẦY ĐỦ MỌI DÒNG — bỏ sót dòng là lỗi NGHIÊM TRỌNG NHẤT
+    2. Mỗi box là MỘT DÒNG — không gộp nhiều dòng, không tách dòng thành từ
+    3. Box nằm NGANG: x_min << x_max (chiều rộng lớn), y_min gần y_max (chiều cao nhỏ)
+    4. KHÔNG BAO GIỜ trả box DỌC (y range > x range) — đó là lỗi nhầm trục toạ độ
+    5. Quét từ trên xuống dưới: y_min tăng dần từ box đầu đến box cuối
+    6. Kể cả dòng rất ngắn (1-2 từ), dòng số, dòng gạch xoá đều phải liệt kê
+
+    KIỂM TRA TRƯỚC KHI TRẢ LỜI:
+    - Đếm số dòng: nếu chỉ có 2-5 box thì GẦN NHƯ CHẮC CHẮN đã bỏ sót → quét lại
+    - Kiểm tra y_min tăng dần (từ trên xuống)
+    - Kiểm tra mỗi box có chiều rộng (x range) > chiều cao (y range)
+
+    Trả về DUY NHẤT mảng JSON:
+    [{"box_2d": [y_min, x_min, y_max, x_max]}, ...]
+    Toạ độ chuẩn hoá 0-1000. Không giải thích, không markdown.
+
+  detect_verify_prompt: |
+    Ảnh này là một trang chữ viết tay kích thước 448×448 pixel.
+    Lần kiểm tra trước tìm thấy {n_lines} dòng chữ trong ảnh này.
+
+    Hãy KIỂM TRA LẠI thật kỹ: quét toàn bộ ảnh từ TRÊN xuống DƯỚI và tìm
+    NHỮNG DÒNG BỊ BỎ SÓT mà lần trước chưa phát hiện.
+
+    Đặc biệt chú ý:
+    - Dòng ở SÁT MÉP trên/dưới ảnh
+    - Dòng rất ngắn (1-2 từ, số trang, đề mục, ngày tháng)
+    - Dòng bị gạch xoá hoặc viết chèn
+    - Dòng công thức toán, ký hiệu
+
+    QUY TẮC:
+    1. Trả về ĐẦY ĐỦ MỌI DÒNG (cả dòng đã tìm thấy lần trước + dòng mới phát hiện)
+    2. Box nằm NGANG (x_min << x_max, chiều rộng > chiều cao)
+    3. Thứ tự từ TRÊN xuống DƯỚI (y_min tăng dần)
+
+    Trả về DUY NHẤT mảng JSON:
+    [{"box_2d": [y_min, x_min, y_max, x_max]}, ...]
+    Toạ độ chuẩn hoá 0-1000. Không giải thích, không markdown.
+
+  line_prompt: |
+    Ảnh này là MỘT DÒNG chữ viết tay đã được cắt ra từ một trang.
+    Hãy phân tích kỹ hình dạng nét chữ và dấu thanh tiếng Việt trong suy nghĩ trước khi trả lời:
+    - Nhận diện chính xác từng từ và dấu thanh (sắc, huyền, hỏi, ngã, nặng, mũ, râu). Phân biệt cẩn thận các cặp u/n, o/a, c/e, r/v, h/b, d/đ.
+    - Với ký hiệu toán, công thức: giữ nguyên dạng text gốc (ví dụ: "x^2", "2/3", ">=", "alpha", "Delta"), TUYỆT ĐỐI KHÔNG xuất mã LaTeX (\frac, $) hay MathML.
+    - NẾU ảnh mờ hoặc nét viết tháu, dùng ngữ cảnh từ ngữ tiếng Việt để xác định từ đúng nhất.
+    - TUYỆT ĐỐI KHÔNG bịa thêm nội dung không có trong ảnh.
+    Chỉ trả về đúng text của dòng, không thêm bất kỳ thứ gì khác.
+
+# --- Multi-Scale Tiling (ảnh toàn trang + các mảnh phóng to trong 1 request) ---
+tiling:
+  cache_dir: "results/tiling"
+  n_tiles: 2                 # 2 dải dọc (nửa trên, nửa dưới)
+  overlap_ratio: 0.15        # 15% gối đầu giữa các tile
+  prompt: |
+    Dưới đây gồm ảnh toàn trang và các ảnh cắt phóng to chi tiết có độ phân giải cao:
+    - Ảnh 1: Toàn cảnh trang văn bản (để xác định bố cục tổng thể, thứ tự dòng, ngữ cảnh xuyên suốt từ trên xuống dưới).
+    - Ảnh 2: Phóng to nửa trên của trang văn bản (soi rõ từng nét bút chi tiết).
+    - Ảnh 3: Phóng to nửa dưới của trang văn bản (soi rõ từng nét bút chi tiết).
+
+    QUY TRÌNH SUY NGHĨ (THINKING PROCESS) CẦN THỰC HIỆN TRƯỚC KHI XUẤT TEXT:
+    1. QUAN SÁT TỔNG THỂ (Ảnh 1): Định vị cấu trúc toàn bài (tiêu đề, các khổ thơ, đoạn văn, câu kết). Xác định chính xác thứ tự từng dòng từ trên xuống dưới.
+    2. SOI CHI TIẾT TỪNG NÉT BÚT (Ảnh 2 & 3):
+       - Nhận diện chính xác từng dấu thanh tiếng Việt: sắc (/), huyền (\), hỏi (?), ngã (~), nặng (.), dấu mũ (ă, â, ê, ô), dấu móc/râu (ơ, ư) và chữ đ/d.
+       - Phân biệt cẩn thận các cặp nét chữ viết tay dễ nhầm lẫn: u - n | o - a | c - e | r - v | h - b | d - đ | ch - nh | th - nh.
+       - Với chữ viết tháu/lướt nét: dựa vào ngữ cảnh từ ngữ tiếng Việt tự nhiên để xác định đúng từ, nhưng nếu người viết viết sai chính tả thì BẮT BUỘC giữ nguyên lỗi sai đó.
+    3. XỬ LÝ VÙNG GỐI ĐẦU (15% OVERLAP):
+       - Ranh giới giữa Ảnh 2 và Ảnh 3 có phần đè lên nhau: TUYỆT ĐỐI KHÔNG ĐỌC LẶP DÒNG ở vùng giáp ranh này. Mỗi dòng chữ trên trang chỉ được xuất hiện DUY NHẤT 1 LẦN.
+    4. BẢO TOÀN ĐỊNH DẠNG:
+       - Nếu là bài thơ/văn vần: BẮT BUỘC xuống dòng đúng theo từng câu thơ trong ảnh, không gộp thành văn xuôi.
+       - Giữ nguyên chữ hoa đầu dòng và dấu chấm, dấu phẩy.
+       - Nếu có công thức toán/ký hiệu: giữ nguyên dạng chữ thường thô (ví dụ: "x^2", "2/3", ">="), TUYỆT ĐỐI KHÔNG xuất mã LaTeX (như \frac, \sqrt, $) hay MathML.
+
+    XUẤT KẾT QUẢ: Chỉ trả về nội dung văn bản thuần túy đọc được từ trên xuống dưới. Không thêm bất kỳ lời dẫn, giải thích hay định dạng markdown codeblock nào.
+
+# --- Output ---
+output:
+  dir: "results"
+  raw_subdir: "raw"
+  reports_subdir: "reports"

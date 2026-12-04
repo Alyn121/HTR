@@ -1,0 +1,157 @@
+% =====================================================================
+\chapter{GIỚI THIỆU}
+\label{chap:intro}
+% =====================================================================
+
+\section{Đặt vấn đề}
+\label{sec:datvande}
+
+Chữ viết tay vẫn là kênh lưu giữ thông tin phổ biến ở Việt Nam: bài làm của học sinh, sinh viên, đơn từ và biên bản hành chính, sổ sách, ghi chép cá nhân. Muốn tìm kiếm, thống kê hay chấm điểm tự động khối tài liệu này, trước hết phải chuyển ảnh trang viết thành văn bản số, tức bài toán \emph{nhận dạng chữ viết tay ngoại tuyến} (\eng{Handwritten Text Recognition}, HTR)~\cite{plamondon2000}. Với tiếng Việt, bài toán khó hơn các ngôn ngữ dùng chữ Latinh khác vì chữ Quốc ngữ dùng dày đặc dấu phụ và năm dấu thanh; các dấu chỉ là vài nét nhỏ nhưng quyết định nghĩa của từ (“ma”, “mà”, “má”, “mả”, “mã”, “mạ” là sáu từ khác nhau).
+
+Trong nhiều năm, HTR được giải bằng các hệ thống chuyên biệt nhiều giai đoạn như PaddleOCR~\cite{du2020ppocr,li2022ppocrv3}: một mô hình phát hiện dòng chữ và một mô hình nhận dạng từng dòng, huấn luyện trên dữ liệu có nhãn mức dòng. Từ năm 2023, các \emph{mô hình ngôn ngữ lớn đa phương thức} (mô hình ngôn ngữ lớn được gắn thêm bộ mã hóa ảnh, thường gọi là mô hình ngôn ngữ thị giác, \eng{Vision-Language Model}, VLM~\cite{openai2023gpt4,alayrac2022flamingo,liu2023llava}) cho phép đọc cả trang chỉ bằng một câu lệnh, không cần huấn luyện lại. Trong khóa luận, cụm từ “mô hình ngôn ngữ lớn” trong tên đề tài được hiểu theo nghĩa này.
+
+Vấn đề đặt ra là năng lực đọc chữ viết tay tiếng Việt của các mô hình này \emph{chưa được đo lường}. Các đánh giá công khai cho thấy mô hình ngôn ngữ lớn đa phương thức đọc tốt chữ in phổ biến nhưng kém rõ rệt với chữ viết tay và ngôn ngữ ngoài tiếng Anh, đồng thời có xu hướng “đoán” theo ngữ nghĩa thay vì đọc đúng từng ký tự~\cite{liu2024ocrbench,fu2025ocrbenchv2}. Người muốn ứng dụng vì vậy không có căn cứ để trả lời hai câu hỏi thực tế: mô hình đọc trang viết tay tiếng Việt chính xác đến đâu, và nên đưa ảnh vào mô hình theo cách nào để cân bằng độ chính xác với chi phí?
+
+\section{Tính cấp thiết của đề tài}
+\label{sec:capthiet}
+
+Đề tài cần được nghiên cứu ở thời điểm hiện tại vì ba lý do.
+
+Thứ nhất, nhu cầu số hóa được đẩy mạnh bằng chính sách. Chương trình Chuyển đổi số quốc gia đến năm 2025, định hướng đến năm 2030~\cite{qd749} đặt mục tiêu số hóa hồ sơ, tài liệu trong giáo dục và hành chính; phần lớn tài liệu cần số hóa là tài liệu viết tay, và chất lượng nhận dạng quyết định chất lượng dữ liệu số tạo ra.
+
+Thứ hai, công nghệ đang thay đổi nhanh. Giai đoạn 2023--2025, các mô hình ngôn ngữ lớn đa phương thức được phát hành cả dạng dịch vụ API (Gemini~\cite{gemini2023,gemini2024v15}) lẫn trọng số mở (Gemma~\cite{gemma3}); chính PaddleOCR cũng chuyển sang kiến trúc này với PaddleOCR-VL~\cite{cui2025paddleocrvl}, và đã có mô hình riêng cho tiếng Việt như Vintern-1B~\cite{doan2024vintern}. Các tổ chức phải chọn công nghệ nhưng thiếu số liệu so sánh cho chữ viết tay tiếng Việt.
+
+Thứ ba, đánh giá qua API dễ sai lệch. Ảnh lỗi do hết hạn mức nếu bị tính như ảnh đọc sai sẽ làm tỉ lệ lỗi tăng giả tạo; một câu dẫn thừa (“Dưới đây là nội dung trong ảnh:”) bị tính toàn bộ là lỗi. Thiếu quy trình đánh giá chặt chẽ, quyết định ứng dụng có thể dựa trên những con số không phản ánh đúng năng lực mô hình.
+
+\section{Khoảng trống nghiên cứu và tính mới}
+\label{sec:gap}
+
+Đối chiếu các nhóm công trình liên quan (phân tích chi tiết ở Mục~\ref{sec:related}) cho thấy năm khoảng trống:
+\begin{enumerate}
+  \item \textbf{Thiếu đánh giá trên chữ viết tay tiếng Việt mức trang.} Nghiên cứu HTR tiếng Việt tập trung vào mô hình chuyên biệt mức dòng~\cite{vietocr,nguyen2022uithwdb}; các bộ đánh giá năng lực đọc chữ của mô hình ngôn ngữ lớn~\cite{liu2024ocrbench,fu2025ocrbenchv2} không có chữ viết tay tiếng Việt và chủ yếu đánh giá ở mức từ hoặc câu ngắn.
+  \item \textbf{Độ đo không tách lỗi dấu thanh.} Các công trình trên đều dùng CER, WER hoặc độ chính xác mức từ; không công trình nào tách lỗi “đọc đúng chữ nhưng sai dấu” khỏi lỗi “đọc sai chữ”, dù hai loại có cách khắc phục khác nhau.
+  \item \textbf{Chưa so sánh các cách đưa ảnh vào mô hình.} Các kỹ thuật tăng độ phân giải như chia ô~\cite{li2024monkey,chen2024internvl15} được tích hợp \emph{bên trong} kiến trúc và phải huấn luyện lại; chưa có nghiên cứu so sánh các chiến lược \emph{phía người dùng} (nguyên trang, cắt dòng, ghép đa tỉ lệ) cho mô hình dùng qua API.
+  \item \textbf{Chưa có quy trình đánh giá tính tới ràng buộc API}, gồm tách lỗi hạ tầng khỏi lỗi nhận dạng và bảo đảm các mô hình được so sánh trên cùng tập ảnh.
+  \item \textbf{Chưa có đánh giá trên bài làm viết tay tiếng Việt lẫn công thức}, nơi yêu cầu chép nguyên văn (giữ lỗi người viết, bỏ phần gạch xóa) đối nghịch với xu hướng ``sửa hộ'' của mô hình~\cite{gold2023learner,yu2026grading}; cũng chưa rõ tinh chỉnh tham số hiệu quả~\cite{hu2022lora,dettmers2023qlora} trên vài nghìn trang có cải thiện được hay không.
+\end{enumerate}
+
+Bảng~\ref{tab:related} (Mục~\ref{sec:related}) so sánh khóa luận với các hướng nghiên cứu gần nhất. Tính mới của khóa luận nằm ở \emph{sự kết hợp} của đối tượng (chữ viết tay tiếng Việt mức trang), phương pháp đo (độ đo tách lỗi dấu, so sánh ba chiến lược đầu vào) và bối cảnh ứng dụng (mô hình dùng qua API dưới ràng buộc hạn mức); tổ hợp này chưa xuất hiện trong các công trình đã khảo sát.
+
+\paragraph{Phương pháp đề xuất.} Từ kết quả đánh giá ở trên, khóa luận đề xuất và xây dựng một quy trình nhận dạng phiếu bài giải viết tay, gọi tắt là phương pháp đề xuất. Quy trình chỉ dùng một mô hình ngôn ngữ thị giác để đọc chữ là Gemma~4 31B đã được tinh chỉnh bằng QLoRA trên dữ liệu phiếu bài giải. Trước khi gọi mô hình, ảnh phiếu được xử lý để tách thành từng ô trả lời và phát hiện phần chữ viết tràn ra ngoài khung bảng. Bốn mô hình học máy cỡ nhỏ chạy trên CPU (ba mạng nơ-ron nông trên đặc trưng hình thái và một bộ hồi quy) sau đó ước lượng cho từng ô khả năng có chữ bị gạch xóa, khả năng ô bỏ trống, số câu ghi trên phiếu và độ dài văn bản dự kiến. Các thông tin này được đưa vào câu lệnh để mô hình biết trang có bao nhiêu ô và cần chú ý ô nào; ở cấu hình cuối, một mạng U-Net còn khoanh vùng nét gạch xóa để che phần chữ đã gạch trong ảnh từng ô trước khi gửi cho mô hình. Đầu ra của mô hình được chuẩn hóa lại theo quy ước nhãn bằng các luật cố định. Mọi bước đều được ghi lại, nhờ đó có thể xác định mỗi lỗi còn lại phát sinh ở bước nào.
+
+Để đánh giá phương pháp, khóa luận dùng baseline là cách làm đơn giản nhất: gọi mô hình Gemma~4 31B gốc một lần cho mỗi trang và lấy nguyên kết quả trả về, không tinh chỉnh và không qua bước xử lý nào (Mục~\ref{sec:m-baseline}).
+
+
+
+\section{Câu hỏi, mục tiêu và giả thuyết nghiên cứu}
+\label{sec:muctieu}
+
+\paragraph{Câu hỏi nghiên cứu.} Khóa luận trả lời bảy câu hỏi; RQ1--RQ5 thuộc giai đoạn 1 (văn bản viết tay tự do), RQ6--RQ7 thuộc giai đoạn 2 (phiếu bài giải viết tay):
+\begin{description}[leftmargin=1.2cm,labelindent=0cm]
+  \item[RQ1.] Các mô hình ngôn ngữ lớn đa phương thức, dùng không huấn luyện thêm qua API, đạt tỉ lệ lỗi ký tự bao nhiêu trên trang viết tay tiếng Việt?
+  \item[RQ2.] Lỗi dấu thanh chiếm tỉ trọng bao nhiêu trong tổng số lỗi của các mô hình?
+  \item[RQ3.] Chiến lược đưa ảnh vào mô hình ảnh hưởng thế nào tới tỉ lệ lỗi, chi phí và độ trễ?
+  \item[RQ4.] Tỉ lệ lỗi thay đổi thế nào theo độ dài văn bản, thể loại nội dung và chất lượng ảnh?
+  \item[RQ5.] Quy trình đánh giá cần những cơ chế nào để số liệu không bị nhiễu bởi lỗi hạ tầng và hạn mức API?
+  \item[RQ6.] Trên phiếu bài giải viết tay có công thức, cải tiến pipeline (câu lệnh, cắt ô, hậu xử lý) và tinh chỉnh LoRA giảm lỗi đến mức nào?
+  \item[RQ7.] Phương pháp đề xuất giảm lỗi bao nhiêu so với baseline gọi trực tiếp mô hình không qua xử lý, và mỗi bước đóng góp bao nhiêu?
+\end{description}
+
+\paragraph{Mục tiêu và giả thuyết.} Mỗi câu hỏi tương ứng với một mục tiêu (MT) dùng động từ đo lường được, và các câu hỏi có tính kiểm định được gắn với một giả thuyết (H) có chiều hướng rõ ràng (Bảng~\ref{tab:rq-mt-h}). Cơ sở lý thuyết của từng giả thuyết được trình bày ở Chương~\ref{chap:theory} và tổng hợp ở Mục~\ref{sec:lt-thietke}; tất cả đều được kiểm định bằng so sánh cặp trên từng ảnh của cùng một tập dữ liệu (Chương~\ref{chap:method}). RQ1 và RQ5 mang tính mô tả hoặc thiết kế nên không đặt giả thuyết.
+
+\begin{table}[htbp]
+\centering
+\caption{Đối ứng giữa câu hỏi, mục tiêu và giả thuyết nghiên cứu}
+\label{tab:rq-mt-h}
+\small
+\begin{tabularx}{\textwidth}{|p{0.9cm}|X|X|}
+\hline
+\textbf{RQ} & \textbf{Mục tiêu} & \textbf{Giả thuyết}\\ \hline
+RQ1 & MT1: \emph{Đo} CER mức kho của ba mô hình trên cùng tập ảnh. & Không đặt (mô tả)\\ \hline
+RQ2 & MT2: \emph{Xác định} tỉ trọng lỗi do dấu bằng CER không dấu. & H1: CER không dấu thấp hơn CER có dấu ở mọi mô hình, tức lỗi dấu đóng góp một phần đáng kể vào tổng lỗi.\\ \hline
+RQ3 & MT3: \emph{So sánh} ba chiến lược theo CER, chi phí và độ trễ. & H2: Ghép đa tỉ lệ cho CER thấp hơn đọc nguyên trang. \newline H3: Cắt dòng không cho CER thấp hơn đọc nguyên trang trên ảnh $448\times448$, trong khi chi phí cao hơn nhiều lần.\\ \hline
+RQ4 & MT4: \emph{Phân tích} tương quan giữa CER với độ dài, thể loại và chất lượng ảnh. & H4: CER tăng theo số dòng trên trang và giảm theo độ nét của ảnh.\\ \hline
+RQ5 & MT5: \emph{Xây dựng} quy trình đánh giá tách lỗi hạ tầng, tái lập được. & Không đặt (thiết kế)\\ \hline
+RQ6 & MT6: \emph{So sánh} các phiên bản pipeline v1--v7 và mô hình tinh chỉnh LoRA với zero-shot trên phiếu bài giải. & H5: Tinh chỉnh LoRA giảm CER chuẩn hóa so với zero-shot cùng cấu hình trên các lớp (người viết) chưa thấy khi huấn luyện.\\ \hline
+RQ7 & MT7: \emph{Xây dựng} phương pháp đề xuất và \emph{đo} mức giảm lỗi so với baseline, và đóng góp của từng bước. & H6: Phương pháp đề xuất cho CER chuẩn hóa thấp hơn baseline gọi trực tiếp mô hình gốc trên tập test, với KTC95\% của chênh lệch không chứa 0.\\ \hline
+\end{tabularx}
+\end{table}
+
+Chuỗi \emph{tên đề tài $\to$ câu hỏi $\to$ mục tiêu $\to$ kết luận} được giữ nhất quán: tên đề tài xác định đối tượng (chữ viết tay tiếng Việt) và công cụ (mô hình ngôn ngữ lớn); RQ1--RQ4 đo và giải thích năng lực của công cụ, RQ5 bảo đảm độ tin cậy của phép đo, RQ6 kiểm tra năng lực đó trên một miền ứng dụng thực tế và khả năng cải thiện nó, RQ7 đánh giá phương pháp đề xuất so với baseline; phần kết luận trả lời lần lượt từng câu hỏi và kết luận về từng giả thuyết.
+
+\section{Phát biểu bài toán}
+\label{sec:phatbieu}
+
+Hai giai đoạn của khóa luận giải hai bài toán có cùng đối tượng (trang viết tay tiếng Việt) nhưng khác đầu ra: giai đoạn 1 chép một trang văn bản tự do thành một chuỗi, giai đoạn 2 chép một trang phiếu bài giải thành danh sách câu trả lời theo từng ô.
+
+\subsection{Giai đoạn 1: chép trang văn bản viết tay tự do}
+
+Gọi $\mathcal{D} = \{(I_i, y_i)\}_{i=1}^{N}$ là tập ảnh trang viết tay $I_i$ và văn bản chuẩn $y_i$; $\mathcal{M}$ là tập mô hình; $\mathcal{S} = \{\sFull, \sLine, \sTile\}$ là tập chiến lược xử lý ảnh; $p$ là câu lệnh cố định. Với mô hình $m$ và chiến lược $s$, dự đoán là
+\begin{equation}
+  \hat{y}_i^{(m,s)} = G_s\Big(\big\{\, m(J, p_J) : J \in T_s(I_i) \,\big\}\Big),
+  \label{eq:fms}
+\end{equation}
+trong đó $T_s$ biến ảnh thành các đầu vào gửi lên mô hình và $G_s$ ghép các đầu ra: \sFull{} gửi nguyên trang; \sLine{} cắt $K$ dòng theo hộp bao, mỗi dòng một yêu cầu, rồi nối kết quả; \sTile{} gửi ảnh toàn trang cùng $R$ dải phóng to trong một yêu cầu. Độ chính xác được đo bằng CER mức kho trên văn bản chuẩn hóa $\nu(\cdot)$ (Mục~\ref{sec:dodo}):
+\begin{equation}
+  \CER_{\text{corpus}}(m,s) = \frac{\sum_{i} d_{\mathrm{L}}\big(\nu(\hat{y}_i^{(m,s)}),\, \nu(y_i)\big)}{\sum_i |\nu(y_i)|},
+  \label{eq:cer-corpus}
+\end{equation}
+với $d_{\mathrm{L}}$ là khoảng cách Levenshtein. Việc đánh giá chịu ràng buộc hạn mức cho mỗi khóa API $k$ và mô hình $m$,
+\begin{equation}
+  \forall t:\ \big|\{\text{yêu cầu của } k \text{ tới } m \text{ trong } [t-60\,\text{s}, t)\}\big| \le r_{m},
+  \label{eq:rpm}
+\end{equation}
+và mọi mô hình được so sánh trên cùng tập ảnh xử lý thành công
+\begin{equation}
+  \mathcal{I}_{\text{common}} = \textstyle\bigcap_{m \in \mathcal{M}} \{\, i : \text{ảnh } i \text{ được } m \text{ xử lý thành công} \,\}.
+  \label{eq:common}
+\end{equation}
+Bài toán là ước lượng tin cậy bộ ba (CER, chi phí, độ trễ) cho mọi cặp $(m,s)$ trên $\mathcal{I}_{\text{common}}$ và xác định các cấu hình nằm trên biên Pareto.
+
+\subsection{Giai đoạn 2: chép phiếu bài giải theo ô}
+
+Mỗi trang phiếu $I$ có $C$ ô trả lời. Nhãn của trang là danh sách $y = \big((q_c, t_c)\big)_{c=1}^{C}$, trong đó $q_c$ là số câu và $t_c$ là nội dung chép nguyên văn của ô $c$: chữ tiếng Việt xen công thức viết bằng LaTeX, giữ lỗi của người viết, bỏ phần đã bị gạch xóa, ô bỏ trống ghi \texttt{[BLANK]}. Một hệ thống nhận dạng $F$ gồm mô hình đọc $m$ cùng các bước xử lý trước và sau khi gọi mô hình; nó nhận ảnh trang và trả về $\hat{y} = F(I)$ cùng dạng danh sách. Độ đo chính là CER chuẩn hóa
+\begin{equation}
+  \CER_{\text{norm}}(F) = \frac{\sum_{i} d_{\mathrm{L}}\big(\kappa(\hat{y}_i),\, \kappa(y_i)\big)}{\sum_i |\kappa(y_i)|},
+  \label{eq:cer-norm}
+\end{equation}
+với $\kappa(\cdot)$ nối các câu của trang theo thứ tự, bỏ ký tự \texttt{\$} và đưa các cách viết LaTeX tương đương về một dạng (Mục~\ref{sec:m-dodo}). Dữ liệu được chia theo lớp học phần thành ba tập train, dev và test, sao cho người viết ở tập test không xuất hiện khi huấn luyện; mọi tham số và ngưỡng của $F$ chỉ được chọn trên train và dev. Bài toán là xây dựng $F$ có $\CER_{\text{norm}}$ trên tập test thấp hơn baseline $F_0$ (mô hình gốc nhận một ảnh nguyên trang, không qua bước xử lý nào), với khoảng tin cậy 95\% của chênh lệch không chứa 0, và chỉ ra được mỗi lỗi còn lại phát sinh ở bước nào của $F$.
+
+\section{Phạm vi nghiên cứu}
+\label{sec:phamvi}
+
+\begin{itemize}
+  \item \textbf{Đối tượng:} trang viết tay tiếng Việt thuộc tám thể loại nội dung (thơ -- văn vần, toán -- khoa học, bài văn, hành chính, luyện chữ, ghi chú, tiếng Anh, văn bản chung; Bảng~\ref{tab:m-theloai}), lấy từ bộ dữ liệu công khai \nolinkurl{5CD-AI/Viet-Handwriting-flash2}~\cite{viethandwriting} (ảnh $448\times448$, trung vị 16 dòng mỗi trang, mỗi dòng cao 12--28 điểm ảnh; Hình~\ref{fig:samples}). Giai đoạn 1 dùng 3.048 ảnh lấy ngẫu nhiên từ split \texttt{train} và một tập 3.000 ảnh chọn lọc theo tiêu chí công bố ở Chương~\ref{chap:method} (văn bản 150--800 ký tự, 6--30 dòng, không chứa công thức, ảnh đủ nét, đủ sáng và đủ tương phản, chỉ gồm ba thể loại bài văn, thơ -- văn vần và luyện chữ) để so sánh chiến lược đầu vào. Giai đoạn 2 dùng 2.174 trang phiếu bài giải viết tay của sinh viên (phiếu dạng bảng và phiếu dạng khối, chữ tiếng Việt xen công thức).
+  \item \textbf{Công cụ:} các mô hình \model{gemini-3.5-flash-lite}, \model{gemini-3.1-flash-lite} và \model{gemma-4-31b-it} gọi qua Gemini API không tinh chỉnh; lần đo ban đầu E1 có thêm hai bản đầy đủ Gemini 3.5 Flash và Gemini 3.6 Flash, còn \model{gemma-4-26b-a4b-it} chỉ được thử sơ bộ ở phiên bản v3 của GĐ2. Riêng \model{gemma-4-31b-it} được tinh chỉnh QLoRA, tự lưu trữ bằng vLLM và làm mô hình đọc duy nhất của phương pháp đề xuất ở cuối GĐ2. Các mô hình phụ trợ của phương pháp gồm ba mạng nơ-ron nông và một bộ hồi quy (dưới 0,1 triệu tham số, chạy trên CPU) và một mạng U-Net 14,4 triệu tham số ở cấu hình cuối; ở phần đối chiếu có thêm ba mô hình OCR mã nguồn mở (Qwen3-VL-8B, OCRia-1, LightOnOCR-3-1B). Hệ thống chuyên biệt nhiều giai đoạn như PaddleOCR hay VietOCR chỉ được phân tích ở mức lý thuyết: chúng nhận ảnh đã cắt đến mức dòng, trong khi trang phiếu có công thức nhiều tầng, chữ gạch xóa và chữ tràn lề khiến khâu phát hiện dòng trở thành một nguồn sai số riêng; vai trò mốc đối chứng ở GĐ2 được giao cho ba mô hình OCR mã nguồn mở đọc theo ô (Mục~\ref{sec:m-bench}).
+  \item \textbf{Thời gian và hạ tầng:} các phiên bản mô hình và bảng giá tại thời điểm thực nghiệm (năm 2026); hạn mức miễn phí khoảng 5 yêu cầu mỗi phút cho mỗi cặp (khóa, mô hình); tinh chỉnh trên một GPU A100 80\,GB.
+  \item \textbf{Ngoài phạm vi:} ảnh chất lượng kém ngoài tiêu chí lọc, đánh giá bố cục trang như một bài toán riêng, huấn luyện mô hình từ đầu. Kết luận chỉ áp dụng cho văn bản viết tay tiếng Việt trên ảnh của hai bộ dữ liệu này.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[t]{0.235\textwidth}\centering
+  \includegraphics[width=\linewidth]{sample_31265.jpg}\caption{Bài văn, giấy ô li}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.235\textwidth}\centering
+  \includegraphics[width=\linewidth]{sample_27579.jpg}\caption{Bản sao chụp mờ}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.235\textwidth}\centering
+  \includegraphics[width=\linewidth]{sample_11285.jpg}\caption{Chữ trên bảng}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.235\textwidth}\centering
+  \includegraphics[width=\linewidth]{sample_74524.jpg}\caption{Bài luyện chữ}
+\end{subfigure}
+\caption[Một số ảnh trong tập thực nghiệm]{Một số ảnh trong tập thực nghiệm\nguon{\nolinkurl{5CD-AI/Viet-Handwriting-flash2}~\cite{viethandwriting}}}
+\label{fig:samples}
+\end{figure}
+
+\section{Đóng góp và giá trị ứng dụng}
+\label{sec:donggop}
+
+\paragraph{Đóng góp lý thuyết.} (1) Một \emph{mô hình giải thích} lỗi của mô hình ngôn ngữ lớn khi đọc chữ dựa trên cách nhìn kênh nhiễu, kết hợp bằng chứng thị giác với tiên nghiệm ngôn ngữ, cho phép dự đoán các dạng lỗi sửa hộ, bịa nội dung và mất dấu (Mục~\ref{sec:vlm-read}); (2) phân rã tỉ lệ lỗi thành \emph{phần do dấu} và \emph{phần do mặt chữ} cho tiếng Việt; (3) kiểm chứng thực nghiệm các giả thuyết H1--H6 về vai trò của độ phân giải, ngữ cảnh, sai số lan truyền, tinh chỉnh trọng số và các bước xử lý quanh mô hình đối với việc đọc chữ viết tay.
+
+\paragraph{Đóng góp thực tiễn.} (1) Một \emph{quy trình đánh giá tái lập được}: lập lịch theo hạn mức từng cặp (khóa, mô hình), ghi kết quả nối tiếp để dừng và chạy tiếp không mất dữ liệu, tách lỗi hạ tầng khỏi lỗi nhận dạng; (2) \emph{bảng số liệu so sánh} độ chính xác -- chi phí -- độ trễ của các mô hình và ba chiến lược; (3) bộ nhãn 2.174 trang phiếu bài giải có quy ước LaTeX tất định, bộ độ đo cho phiếu (CER theo nghĩa nhiều tham chiếu, CDM, độ đo cấu trúc), bảy phiên bản pipeline và một mô hình Gemma~4 tinh chỉnh LoRA; (4) \emph{phương pháp đề xuất} của khóa luận. Phương pháp kết hợp mô hình Gemma~4 đã tinh chỉnh với khâu tách ô bằng xử lý ảnh, bốn mô hình học máy cỡ nhỏ, khâu che vùng gạch xóa bằng U-Net và khâu chuẩn hóa đầu ra bằng luật. Cấu hình cuối của phương pháp giảm tỉ lệ lỗi ký tự chuẩn hóa từ 14,11\% của baseline xuống 7,31\% trên toàn bộ 2.173 trang có nhãn (giảm 48\%) và từ 14,63\% xuống 9,40\% trên các lớp người viết không có trong dữ liệu huấn luyện, đồng thời ghi lại kết quả từng bước để truy ra nguyên nhân của mỗi lỗi còn lại.
+
+\paragraph{Giá trị ứng dụng.} Đối tượng hưởng lợi gồm nhà trường (chấm, lưu trữ bài viết tay), cơ quan hành chính và lưu trữ (số hóa hồ sơ viết tay) và nhóm phát triển phần mềm tích hợp OCR. Cách ứng dụng cụ thể: trước khi triển khai, đơn vị chạy quy trình đánh giá trên vài trăm ảnh mẫu của chính mình để chọn mô hình và chiến lược phù hợp ngân sách; khi có phiên bản mô hình mới, chạy lại cùng quy trình để quyết định có nâng cấp hay không.
+
+\paragraph{Cấu trúc khóa luận.} Chương~\ref{chap:theory} trình bày cơ sở lý thuyết, hệ thống độ đo, tổng quan tài liệu và liên kết giữa lý thuyết và thiết kế; Chương~\ref{chap:method} trình bày dữ liệu, mọi phương pháp và phiên bản pipeline đã thử, baseline, phương pháp đề xuất và hệ thống đánh giá; Chương~\ref{chap:results} trình bày kết quả và thảo luận; phần kết luận trả lời các câu hỏi nghiên cứu, nêu hạn chế và hướng phát triển.

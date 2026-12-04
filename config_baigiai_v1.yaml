@@ -1,0 +1,113 @@
+# ============================================================
+# Benchmark OCR trên bộ ẢNH BÀI LÀM (phiếu trả lời viết tay, 721 ảnh)
+# Chạy: python run_benchmark.py --config config_baigiai.yaml
+# Chuẩn bị dữ liệu trước: python scripts/export_baigiai_dataset.py
+# Khác config.yaml: nhãn có LaTeX + chia theo câu → prompt, output, cache tách riêng.
+# ============================================================
+
+models:
+  - gemini-3.5-flash-lite
+  - gemini-3.1-flash-lite
+  - gemma-4-31b-it
+
+dataset:
+  images_dir: "data/baigiai/images"
+  labels_dir: "data/baigiai/labels"
+  split: "test"
+  metadata_csv: "data/baigiai/metadata.csv"   # content_type = phieu_A / phieu_B → chọn prompt
+  sample_size: null
+  random_seed: 42
+
+# Định dạng đầu ra PHẢI khớp nhãn (scripts/export_baigiai_dataset.py → nhan_trang):
+#   mỗi câu một dòng mở đầu "Câu <số>: ", câu trống vẫn ghi "Câu <số>:".
+prompts:
+  phieu_A: |
+    Ảnh là phiếu trả lời viết tay dạng bảng: mỗi ô có nhãn in sẵn "Câu 11", "Câu 12", ... và phần trả lời viết tay.
+    Chép lại phần VIẾT TAY của TỪNG ô, theo thứ tự các ô từ trên xuống.
+
+    QUY TẮC:
+    1. Mỗi ô bắt đầu bằng "Câu <số in sẵn>: " rồi đến nội dung. Ô không có chữ viết → chỉ ghi "Câu <số>:".
+    2. Không chép phần in sẵn (nhãn "Câu ...", dòng kẻ).
+    3. Chữ bị GẠCH XOÁ: bỏ hẳn, không chép.
+    4. Chữ chèn nhỏ trên/dưới dòng: đặt vào đúng vị trí nó chèn.
+    5. Chữ tiếng Việt ghi đủ dấu theo từ người viết định viết; giữ nguyên chữ viết tắt (ko, đc, đg, gtrị...),
+       giữ nguyên lỗi kiến thức, không sửa đáp án, không thêm bớt từ.
+    6. Số giữ nguyên như viết (22,4 giữ dấu phẩy). Số đơn lẻ KHÔNG bọc $.
+    7. Công thức/biểu thức nằm trong câu chữ: viết LaTeX bọc $...$ (ví dụ $1 \times 1$, $s = 255$, $(\neq -2)$).
+    8. Người viết xuống dòng trong ô → xuống dòng tương ứng.
+    Chỉ trả về các dòng "Câu ...", không giải thích, không markdown.
+
+  phieu_B: |
+    Ảnh là phiếu trả lời viết tay gồm các khối "Câu số": bên trái có 2 ô vuông ghi SỐ CÂU viết tay
+    và cột ô tròn tô 0-9; bên phải là bài làm viết tay.
+    Chép lại TỪNG khối theo thứ tự từ trên xuống.
+
+    QUY TẮC:
+    1. Mỗi khối bắt đầu bằng "Câu <số câu viết tay trong ô vuông>: " rồi đến bài làm.
+       Khối không có bài làm → chỉ ghi "Câu <số>:". Không ghi được số câu → "Câu ?:".
+    2. Không chép phần in sẵn (chữ "Câu số", vòng tròn số, dòng kẻ).
+    3. Chữ/dòng bị GẠCH XOÁ: bỏ hẳn, không chép.
+    4. Mỗi dòng công thức viết thành MỘT dòng LaTeX, KHÔNG bọc $.
+       Ví dụ: G_{cột} = \frac{1}{4}\left[(10-30) + (2.15-2.35)\right] = -20
+       Chỉ số chữ Việt giữ nguyên (G_{hàng}); gạch trên \bar{t}; căn \sqrt{}; tổng \sum; xấp xỉ \approx.
+    5. Ghi ĐÚNG như viết kể cả khi công thức sai. Số thập phân giữ dấu phẩy (22,4).
+    6. Chữ tiếng Việt ghi đủ dấu; giữ nguyên chữ viết tắt; không sửa đáp án.
+    Chỉ trả về các dòng "Câu ...", không giải thích, không markdown.
+
+  default: |
+    Ảnh là phiếu trả lời viết tay. Chép phần viết tay của từng câu theo thứ tự trên phiếu,
+    mỗi câu bắt đầu bằng "Câu <số>: ". Bỏ chữ bị gạch xoá. Công thức viết bằng LaTeX.
+    Chỉ trả về các dòng "Câu ...", không giải thích.
+
+rate_limit:
+  rpm_limit: 5
+  concurrency: 16            # ảnh 2141px nặng hơn ảnh 448px của bộ 100K
+  max_retries: 5
+  cooldown_seconds: 65
+
+thinking_level: "high"
+
+system_instruction: |
+  Bạn là chuyên gia chép lại bài làm viết tay tiếng Việt (có công thức toán) thành văn bản số.
+  1. TRUNG THỰC: giữ nguyên ý, từ ngữ, chữ viết tắt, thứ tự và cả chỗ sai kiến thức của người viết.
+  2. KHÔNG BIÊN TẬP: không sửa đáp án, không thêm thắt, không đoán chữ không có nét trong ảnh.
+  3. DẤU THANH: định vị chính xác 5 dấu thanh và ă, â, ê, ô, ơ, ư, đ.
+  4. ĐỊNH DẠNG: đúng định dạng "Câu <số>: ..." mà yêu cầu nêu; công thức dùng LaTeX như yêu cầu.
+     Không lời chào, không giải thích, không markdown codeblock.
+
+timeouts:
+  gemini-3.5-flash-lite: 90
+  gemini-3.1-flash-lite: 120
+  gemma-4-31b-it: 300
+  default: 180
+
+pricing:
+  gemini-3.1-flash-lite: {input: 0.10, output: 0.40}
+  gemini-3.5-flash-lite: {input: 0.10, output: 0.40}
+  gemini-3.6-flash: {input: 0.10, output: 0.40}
+  gemma-4-31b-it: {input: 0.20, output: 0.80}
+  default: {input: 0.30, output: 2.50}
+
+# Chunking theo dòng KHÔNG hợp với phiếu có ô/khối (detect_prompt giả định trang 448×448).
+# Chỉ khai báo cache_dir riêng để --tiling không đọc nhầm manifest của bộ 100K.
+chunking:
+  cache_dir: "results_baigiai/chunking"
+  detector_model: gemini-3.1-flash-lite
+
+tiling:
+  cache_dir: "results_baigiai/tiling"
+  n_tiles: 2
+  overlap_ratio: 0.15
+  prompt: |
+    Dưới đây là ảnh toàn trang một phiếu trả lời viết tay và các ảnh phóng to nửa trên / nửa dưới.
+    Dùng ảnh 1 để biết bố cục và thứ tự các câu; dùng ảnh 2, 3 để soi nét chữ, dấu thanh, chữ số.
+    Vùng gối đầu giữa ảnh 2 và 3: KHÔNG đọc lặp dòng.
+    Chép phần viết tay của TỪNG câu theo thứ tự trên phiếu, mỗi câu bắt đầu "Câu <số>: ";
+    câu trống chỉ ghi "Câu <số>:". Bỏ chữ bị gạch xoá. Giữ chữ viết tắt, giữ nguyên lỗi của người viết.
+    Công thức: LaTeX (trong câu chữ bọc $...$; dòng công thức riêng thì không bọc).
+    Chỉ trả về các dòng "Câu ...", không giải thích, không markdown.
+
+output:
+  dir: "results_baigiai"
+  raw_subdir: "raw"
+  reports_subdir: "reports"

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Giám sát OCR KLTN</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <div>
+      <h1>Giám sát OCR v6 <span class="muted">· 721 trang × 4 model</span></h1>
+      <div class="sub" id="sub">Đang tải…</div>
+    </div>
+    <div class="conn" id="conn" role="status"></div>
+  </div>
+  <nav class="wrap tabs" role="tablist" aria-label="Các phần">
+    <button role="tab" data-tab="overview">Tổng quan</button>
+    <button role="tab" data-tab="history">Tiến độ theo thời gian</button>
+    <button role="tab" data-tab="metrics">Chỉ số chất lượng</button>
+    <button role="tab" data-tab="errors">Phân loại lỗi OCR</button>
+    <button role="tab" data-tab="pages">Từng trang</button>
+    <button role="tab" data-tab="results">Kết quả</button>
+    <button role="tab" data-tab="gt">GT v2.1</button>
+  </nav>
+</header>
+
+<main class="wrap">
+  <section id="tab-overview" class="tab" hidden>
+    <div class="tiles" id="tiles"></div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section id="tab-history" class="tab" hidden>
+    <p class="note">Lịch sử do server ghi mỗi 60 giây vào <code>results_v6_full/_progress_history.jsonl</code>, nên khởi động lại vẫn giữ.</p>
+    <div id="ch-ok"></div>
+    <div class="ctl"><label>Model <select id="err-model"></select></label></div>
+    <div id="ch-err"></div>
+  </section>
+
+  <section id="tab-metrics" class="tab" hidden>
+    <p class="note warn-note" id="m-caption">Chỉ số tạm thời trên các trang đã xong; chưa phải kết quả cuối.</p>
+    <div class="ctl scope-ctl" id="scope-m"></div>
+    <div id="m-status" class="note"></div>
+    <div id="m-body"></div>
+  </section>
+
+  <section id="tab-errors" class="tab" hidden>
+    <p class="note">Mỗi cụm khác nhau giữa GT v2 và OCR (so từng ô, theo từ) xếp vào loại đầu tiên khớp. So với baseline <code>guard_consensus</code> trên đúng cùng tập trang.</p>
+    <div class="ctl">
+      <span id="scope-e" class="scope-ctl"></span>
+      <span class="seg" id="unit-e" role="group" aria-label="Đơn vị"></span>
+    </div>
+    <div id="e-status" class="note"></div>
+    <div id="e-body"></div>
+    <p class="note" id="e-foot"></p>
+  </section>
+
+  <section id="tab-pages" class="tab" hidden>
+    <div class="ctl" id="pg-ctl"></div>
+    <div id="pg-info" class="note"></div>
+    <div class="tablewrap"><table class="tbl pages" id="pg-tbl"></table></div>
+    <div class="more"><button id="pg-more" class="btn" hidden>Hiện thêm</button></div>
+  </section>
+
+  <section id="tab-results" class="tab" hidden>
+    <h2>Lưới dev (60 trang, gemini-3.1-flash-lite)</h2>
+    <div class="tablewrap"><table class="tbl" id="r-grid"></table></div>
+    <h3>Quyết định</h3>
+    <div class="md" id="r-decision"></div>
+    <h2>Benchmark lịch sử trên GT v2</h2>
+    <div class="ctl"><label>Phạm vi <select id="r-scope"></select></label></div>
+    <div class="tablewrap"><table class="tbl" id="r-comp"></table></div>
+    <div class="cards" id="r-charts"></div>
+  </section>
+
+  <section id="tab-gt" class="tab" hidden>
+    <div class="tiles" id="gt-tiles"></div>
+    <div class="cards" id="gt-cards"></div>
+  </section>
+</main>
+
+<aside id="drawer" class="drawer" hidden aria-label="Chi tiết trang">
+  <div class="drawer-head"><strong id="dr-title"></strong><button class="btn" id="dr-close" aria-label="Đóng">Đóng ✕</button></div>
+  <div class="drawer-body" id="dr-body"></div>
+</aside>
+<div id="lightbox" class="lightbox" hidden><img alt="Ảnh trang đầy đủ"></div>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

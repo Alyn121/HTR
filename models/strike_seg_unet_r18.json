@@ -1,0 +1,6 @@
+{
+ "th": 0.67,
+ "th_high": 0.885,
+ "chon_tren": "dev",
+ "ckpt_goc": "results_v8_trace/strike_seg/unet_r18_best.pt (epoch 5)"
+}

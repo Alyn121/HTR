@@ -1,0 +1,261 @@
+% =====================================================================
+%  KHÓA LUẬN TỐT NGHIỆP — TRƯỜNG ĐẠI HỌC CÔNG NGHỆ, ĐHQGHN
+%  Biên dịch: XeLaTeX -> BibTeX -> XeLaTeX -> XeLaTeX
+%  (Overleaf: Menu -> Compiler -> XeLaTeX)
+%  Định dạng theo mẫu khóa luận của Trường: Times 13pt, lề trái 3 cm,
+%  lề phải 2 cm, tiêu đề in đậm cùng cỡ chữ, mục lục có dấu chấm dẫn.
+% =====================================================================
+\documentclass[a4paper,oneside]{report}
+\usepackage[fontsize=13pt]{fontsize}
+
+% ---------------- Font & ngôn ngữ ----------------
+\usepackage{fontspec}
+% Dùng Times New Roman nếu máy có (Windows, Word), nếu không dùng
+% TeX Gyre Termes (bản Times có sẵn trên Overleaf, đủ dấu tiếng Việt).
+\IfFontExistsTF{Times New Roman}{%
+  \setmainfont{Times New Roman}%
+}{%
+  \setmainfont{texgyretermes}[
+    Extension      = .otf,
+    UprightFont    = *-regular,
+    BoldFont       = *-bold,
+    ItalicFont     = *-italic,
+    BoldItalicFont = *-bolditalic]%
+}
+\setmonofont{texgyrecursor}[
+  Extension      = .otf,
+  UprightFont    = *-regular,
+  BoldFont       = *-bold,
+  ItalicFont     = *-italic,
+  BoldItalicFont = *-bolditalic,
+  Scale          = 0.92]
+\usepackage{polyglossia}
+\setmainlanguage{vietnamese}
+\setotherlanguage{english}
+
+% ---------------- Trang & khoảng cách ----------------
+\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=3cm,right=2cm,footskip=1.2cm]{geometry}
+\usepackage{setspace}
+\setstretch{1.25}                 % khoảng cách dòng như mẫu (≈ 1,3 trong Word)
+\setlength{\parindent}{1cm}
+\usepackage{indentfirst}          % thụt lề cả đoạn đầu sau tiêu đề (như mẫu)
+\setlength{\parskip}{6pt}
+\emergencystretch=2em
+\raggedbottom
+
+% ---------------- Toán ----------------
+\usepackage{amsmath,amsthm,mathtools}
+\usepackage{unicode-math}          % công thức dùng font kiểu Times, đồng bộ với văn bản
+\setmathfont{texgyretermes-math.otf}
+\numberwithin{equation}{chapter}
+\theoremstyle{definition}
+\newtheorem{dinhnghia}{Định nghĩa}[chapter]
+
+% ---------------- Bảng, hình ----------------
+\usepackage{graphicx}
+\usepackage{tabularx,multirow,array,longtable}
+\renewcommand{\arraystretch}{1.25}
+\usepackage{float}
+\usepackage[font=normalsize,labelfont=normalfont,labelsep=period,
+            justification=centering,singlelinecheck=false,skip=6pt]{caption}
+\usepackage{subcaption}
+\captionsetup[sub]{font=small,labelformat=parens,labelsep=space}
+\graphicspath{{figures/}}
+% Hình trích từ tài liệu khác: ghi nguồn cuối chú thích
+\newcommand{\nguon}[1]{ (Nguồn: #1)}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc,backgrounds}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\usepackage{xcolor}
+\usepackage{etoolbox}
+
+% ---------------- Tiêu đề chương / mục (cùng cỡ 13pt, in đậm) ----------------
+\usepackage{titlesec}
+\titleformat{\chapter}[hang]{\normalfont\normalsize\bfseries}{CHƯƠNG \thechapter.}{0.4em}{}
+\titleformat{name=\chapter,numberless}[block]{\normalfont\normalsize\bfseries\filcenter}{}{0pt}{}
+\titlespacing*{\chapter}{0pt}{0pt}{18pt}
+\titleformat{\section}{\normalfont\normalsize\bfseries}{\thesection.}{0.4em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection.}{0.4em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries\itshape}{\thesubsubsection.}{0.4em}{}
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\titlespacing*{\subsubsection}{0pt}{8pt}{4pt}
+\titlespacing*{\paragraph}{0pt}{6pt}{0.6em}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+
+% ---------------- Mục lục, danh mục hình/bảng có dấu chấm dẫn ----------------
+\usepackage{titletoc}
+\newcommand{\chamdan}{\titlerule*[0.45em]{.}\contentspage}
+\titlecontents{chapter}[0pt]{\addvspace{4pt}}{CHƯƠNG \thecontentslabel.\ }{}{\chamdan}
+\titlecontents{section}[1.2em]{}{\thecontentslabel.\ }{}{\chamdan}
+\titlecontents{subsection}[2.4em]{}{\thecontentslabel.\ }{}{\chamdan}
+\titlecontents{figure}[0pt]{}{Hình \thecontentslabel.\ }{}{\chamdan}
+\titlecontents{table}[0pt]{}{Bảng \thecontentslabel.\ }{}{\chamdan}
+
+% ---------------- Tên tiếng Việt cho các thành phần ----------------
+\gappto\captionsvietnamese{%
+  \renewcommand{\contentsname}{MỤC LỤC}%
+  \renewcommand{\listfigurename}{DANH MỤC HÌNH ẢNH}%
+  \renewcommand{\listtablename}{DANH MỤC BẢNG BIỂU}%
+  \renewcommand{\bibname}{TÀI LIỆU THAM KHẢO}%
+  \renewcommand{\figurename}{Hình}%
+  \renewcommand{\tablename}{Bảng}%
+  \renewcommand{\chaptername}{Chương}%
+}
+
+% Chương không đánh số (lời cảm ơn, danh mục, tài liệu tham khảo…) có trong mục lục
+\newcommand{\chuongPhu}[1]{\cleardoublepage\phantomsection\addcontentsline{toc}{chapter}{#1}\chapter*{#1}}
+
+% ---------------- Liên kết ----------------
+\usepackage{xurl}   % cho phép ngắt dòng trong tên mô hình, URL
+\usepackage[hidelinks,unicode]{hyperref}
+\hypersetup{
+  pdftitle  = {Đánh giá khả năng nhận dạng chữ viết tay tiếng Việt bằng các mô hình ngôn ngữ lớn},
+  pdfauthor = {Lý Quốc An}}
+
+% ---------------- Ký hiệu dùng chung ----------------
+\newcommand{\CER}{\mathrm{CER}}
+\newcommand{\WER}{\mathrm{WER}}
+\newcommand{\NED}{\mathrm{NED}}
+\newcommand{\sFull}{\textsc{Full}}
+\newcommand{\sLine}{\textsc{LineChunk}}
+\newcommand{\sTile}{\textsc{Tiling}}
+% Tên mô hình: chữ đơn cách, chỉ được ngắt dòng sau dấu - hoặc . (không bẻ giữa chữ như xurl mặc định)
+\DeclareUrlCommand\model{\urlstyle{tt}\def\UrlBreaks{\do\-\do\.}\def\UrlBigBreaks{}}
+% Cột X của tabularx canh trái (tránh khoảng trắng giãn rộng trong cột hẹp)
+\renewcommand{\tabularxcolumn}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\eng}[1]{\textit{#1}}   % thuật ngữ tiếng Anh
+
+% Overleaf bản miễn phí báo hết thời gian dịch: bỏ dấu % ở dòng \includeonly dưới đây và chỉ giữ
+% các chương cần xem (chương1..4, ketluan, phuluc). Các chương khác bị bỏ qua nhưng số trang và
+% tham chiếu chéo vẫn giữ theo lần dịch đầy đủ gần nhất.
+% \includeonly{chapters/chuong4}
+% =====================================================================
+\begin{document}
+
+% ---------------- BÌA ----------------
+\hypersetup{pageanchor=false}
+% Thông tin bìa — sửa tại đây
+\newcommand{\tenSV}{Lý Quốc An}
+\newcommand{\maSV}{22022660}
+\newcommand{\nganh}{Trí tuệ nhân tạo}
+\newcommand{\canBoHD}{TS. Trần Quốc Long}
+\newcommand{\tenDeTai}{ĐÁNH GIÁ KHẢ NĂNG NHẬN DẠNG\\[0.25cm]
+CHỮ VIẾT TAY TIẾNG VIỆT\\[0.25cm]
+BẰNG CÁC MÔ HÌNH NGÔN NGỮ LỚN}
+% Khung viền đôi của bìa (giống mẫu bìa của Trường)
+\newcommand{\khungBia}{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \draw[line width=2.2pt]
+      ($(current page.north west)+(2.5cm,-2.0cm)$) rectangle ($(current page.south east)+(-1.7cm,2.0cm)$);
+    \draw[line width=0.6pt]
+      ($(current page.north west)+(2.66cm,-2.16cm)$) rectangle ($(current page.south east)+(-1.86cm,2.16cm)$);
+  \end{tikzpicture}}
+
+\begin{titlepage}
+\khungBia
+\begin{center}
+\setstretch{1.2}
+\vspace*{0.3cm}
+{\bfseries ĐẠI HỌC QUỐC GIA HÀ NỘI}\\[0.2cm]
+{\bfseries TRƯỜNG ĐẠI HỌC CÔNG NGHỆ}\\[1.0cm]
+\includegraphics[width=3.3cm]{logo_uet.png}\\[1.0cm]
+{\bfseries \tenSV}\\[0.15cm]
+{\bfseries Mã sinh viên: \maSV}\\[1.6cm]
+{\large\bfseries \tenDeTai}\\[1.8cm]
+{\bfseries KHÓA LUẬN TỐT NGHIỆP ĐẠI HỌC HỆ CHÍNH QUY}\\[0.3cm]
+{\bfseries Ngành: \nganh}
+\vfill
+{\bfseries HÀ NỘI - 2026}\\[0.6cm]
+\end{center}
+\end{titlepage}
+
+\begin{titlepage}
+\khungBia
+\begin{center}
+\setstretch{1.2}
+\vspace*{0.3cm}
+{\bfseries ĐẠI HỌC QUỐC GIA HÀ NỘI}\\[0.2cm]
+{\bfseries TRƯỜNG ĐẠI HỌC CÔNG NGHỆ}\\[2.6cm]
+{\bfseries \tenSV}\\[0.15cm]
+{\bfseries Mã sinh viên: \maSV}\\[1.6cm]
+{\large\bfseries \tenDeTai}\\[1.8cm]
+{\bfseries KHÓA LUẬN TỐT NGHIỆP ĐẠI HỌC HỆ CHÍNH QUY}\\[0.3cm]
+{\bfseries Ngành: \nganh}\\[1.6cm]
+{\bfseries Cán bộ hướng dẫn: \canBoHD}
+\vfill
+{\bfseries HÀ NỘI - 2026}\\[0.6cm]
+\end{center}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+% ---------------- PHẦN ĐẦU (đánh số trang i, ii, iii…) ----------------
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+\input{chapters/front}
+
+\tableofcontents
+
+\cleardoublepage\phantomsection
+\addcontentsline{toc}{chapter}{DANH MỤC HÌNH ẢNH}
+\listoffigures
+
+\cleardoublepage\phantomsection
+\addcontentsline{toc}{chapter}{DANH MỤC BẢNG BIỂU}
+\listoftables
+
+\chuongPhu{DANH MỤC CÁC TỪ VIẾT TẮT}
+\begin{longtable}{|>{\centering\arraybackslash}p{2.6cm}|>{\centering\arraybackslash}p{5.9cm}|>{\centering\arraybackslash}p{5.4cm}|}
+\hline
+\textbf{Từ viết tắt} & \textbf{Từ gốc} & \textbf{Ý nghĩa}\\
+\hline
+\endhead
+API & Application Programming Interface & Giao diện lập trình ứng dụng\\ \hline
+CDM & Character Detection Matching & Độ đo công thức bằng khớp ký tự trên ảnh render\\ \hline
+CER & Character Error Rate & Tỉ lệ lỗi ký tự\\ \hline
+CNN & Convolutional Neural Network & Mạng nơ-ron tích chập\\ \hline
+CRNN & Convolutional Recurrent Neural Network & Mạng tích chập -- hồi quy\\ \hline
+CTC & Connectionist Temporal Classification & Phân loại thời gian liên kết\\ \hline
+DB & Differentiable Binarization & Nhị phân hóa khả vi\\ \hline
+DES & Diacritic Error Share & Tỉ lệ lỗi do dấu\\ \hline
+GĐ & --- & Giai đoạn (thực nghiệm)\\ \hline
+GT & Ground Truth & Nhãn tham chiếu\\ \hline
+HTR & Handwritten Text Recognition & Nhận dạng chữ viết tay\\ \hline
+KTC95\% & 95\% Confidence Interval & Khoảng tin cậy 95\%\\ \hline
+LLM & Large Language Model & Mô hình ngôn ngữ lớn\\ \hline
+LoRA & Low-Rank Adaptation & Tinh chỉnh bằng cập nhật hạng thấp\\ \hline
+LSTM & Long Short-Term Memory & Bộ nhớ dài -- ngắn hạn\\ \hline
+NED & Normalized Edit Distance & Khoảng cách chỉnh sửa chuẩn hóa\\ \hline
+NFC/NFD & Normalization Form Canonical Composition/Decomposition & Dạng chuẩn hóa hợp/tách chính tắc\\ \hline
+OCR & Optical Character Recognition & Nhận dạng ký tự quang học\\ \hline
+OMR & Optical Mark Recognition & Nhận dạng ô tô\\ \hline
+QLoRA & Quantized LoRA & LoRA trên mô hình lượng tử hóa\\ \hline
+RQ & Research Question & Câu hỏi nghiên cứu\\ \hline
+ViT & Vision Transformer & Transformer thị giác\\ \hline
+VLM & Vision-Language Model & Mô hình ngôn ngữ thị giác\\ \hline
+WER & Word Error Rate & Tỉ lệ lỗi từ\\ \hline
+\end{longtable}
+
+% ---------------- NỘI DUNG CHÍNH (đánh số trang 1, 2, 3…) ----------------
+\cleardoublepage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\include{chapters/chuong1}
+\include{chapters/chuong2}
+\include{chapters/chuong3}
+\include{chapters/chuong4}
+\include{chapters/ketluan}
+
+\cleardoublepage
+\phantomsection
+\addcontentsline{toc}{chapter}{TÀI LIỆU THAM KHẢO}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\include{chapters/phuluc}
+
+\end{document}

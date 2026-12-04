@@ -1,0 +1,155 @@
+% ---------------------------------------------------------------------
+\section{Nền tảng học sâu cho nhận dạng chữ}
+\label{sec:hocsau}
+% ---------------------------------------------------------------------
+
+Mọi hệ thống nhận dạng chữ hiện đại, từ PaddleOCR tới Gemini, đều được lắp ghép từ một số ít khối xây dựng cơ bản. Mục này trình bày các khối đó ở mức đủ để hiểu các kiến trúc ở những mục sau.
+
+\subsection{Mạng nơ-ron tích chập}
+\label{sec:cnn}
+
+Mạng nơ-ron tích chập (CNN)~\cite{lecun1998} là kiến trúc chủ đạo để trích đặc trưng ảnh trong hơn một thập kỷ. Một lớp tích chập áp dụng $C_{\text{out}}$ bộ lọc kích thước $k\times k$ trượt trên bản đồ đặc trưng đầu vào $X \in \mathbb{R}^{H\times W\times C_{\text{in}}}$:
+\begin{equation}
+  Y_{u,v,c} = \sigma\Big( b_c + \sum_{i=0}^{k-1}\sum_{j=0}^{k-1}\sum_{c'=1}^{C_{\text{in}}} W_{i,j,c',c}\; X_{u+i,\,v+j,\,c'} \Big),
+  \label{eq:conv}
+\end{equation}
+trong đó $\sigma$ là hàm kích hoạt phi tuyến (thường là ReLU, $\sigma(x) = \max(0,x)$). Ba tính chất làm CNN phù hợp với ảnh chữ: (i) \textbf{kết nối cục bộ} --- mỗi đầu ra chỉ phụ thuộc một vùng nhỏ, phù hợp với nét chữ là cấu trúc cục bộ; (ii) \textbf{chia sẻ trọng số} --- cùng một bộ lọc phát hiện một kiểu nét (nét ngang, nét cong, dấu chấm) ở mọi vị trí; (iii) \textbf{phân cấp} --- các lớp đầu phát hiện cạnh và nét, các lớp sau tổ hợp thành bộ phận ký tự rồi thành ký tự. Các lớp gộp (\eng{pooling}) hoặc tích chập bước lớn (\eng{stride}) giảm dần độ phân giải không gian, đồng thời mở rộng \emph{vùng tiếp nhận} (\eng{receptive field}) của mỗi đặc trưng.
+
+Mạng dư (ResNet)~\cite{he2016resnet} cho phép huấn luyện mạng rất sâu bằng kết nối tắt $\mathbf{y} = \mathcal{F}(\mathbf{x}) + \mathbf{x}$, nhờ đó gradient truyền ngược qua nhiều lớp mà không bị triệt tiêu. Với các ứng dụng cần chạy nhanh trên thiết bị yếu như PaddleOCR, người ta dùng các mạng nhẹ như MobileNetV3~\cite{howard2019mobilenetv3}, dựa trên \emph{tích chập tách theo chiều sâu} (\eng{depthwise separable convolution}): tách phép tích chập chuẩn thành một tích chập $k\times k$ riêng cho từng kênh và một tích chập $1\times1$ trộn kênh. Tỉ lệ chi phí tính toán so với tích chập chuẩn là
+\begin{equation}
+  \frac{H W C_{\text{in}} k^2 + H W C_{\text{in}} C_{\text{out}}}{H W C_{\text{in}} C_{\text{out}} k^2}
+  = \frac{1}{C_{\text{out}}} + \frac{1}{k^2},
+  \label{eq:dwconv}
+\end{equation}
+tức giảm khoảng 8--9 lần với $k=3$.
+
+Đối với ảnh dòng chữ, một chi tiết thiết kế quan trọng là \textbf{giảm chiều cao nhanh hơn chiều rộng}: sau các lớp tích chập, chiều cao bị nén về 1 trong khi chiều rộng vẫn giữ nhiều vị trí, biến ảnh thành một \emph{chuỗi} véc-tơ đặc trưng theo trục ngang. Đây là cầu nối giữa bài toán ảnh và bài toán chuỗi.
+
+\subsection{Mạng hồi quy và LSTM}
+\label{sec:lstm}
+
+Mạng hồi quy (RNN) xử lý chuỗi $\mathbf{x}_1,\dots,\mathbf{x}_T$ bằng cách duy trì một trạng thái ẩn $\mathbf{h}_t = \phi(W\mathbf{x}_t + U\mathbf{h}_{t-1} + \mathbf{b})$. RNN thuần khó học phụ thuộc xa do gradient bị triệt tiêu hoặc bùng nổ khi lan truyền qua nhiều bước. LSTM~\cite{hochreiter1997lstm} khắc phục bằng một ô nhớ $\mathbf{c}_t$ và ba cổng điều khiển:
+\begin{align}
+  \mathbf{f}_t &= \operatorname{sigm}(W_f \mathbf{x}_t + U_f \mathbf{h}_{t-1} + \mathbf{b}_f), &
+  \mathbf{i}_t &= \operatorname{sigm}(W_i \mathbf{x}_t + U_i \mathbf{h}_{t-1} + \mathbf{b}_i), \nonumber\\
+  \mathbf{o}_t &= \operatorname{sigm}(W_o \mathbf{x}_t + U_o \mathbf{h}_{t-1} + \mathbf{b}_o), &
+  \tilde{\mathbf{c}}_t &= \tanh(W_c \mathbf{x}_t + U_c \mathbf{h}_{t-1} + \mathbf{b}_c), \label{eq:lstm}\\
+  \mathbf{c}_t &= \mathbf{f}_t \odot \mathbf{c}_{t-1} + \mathbf{i}_t \odot \tilde{\mathbf{c}}_t, &
+  \mathbf{h}_t &= \mathbf{o}_t \odot \tanh(\mathbf{c}_t), \nonumber
+\end{align}
+trong đó $\operatorname{sigm}$ là hàm sigmoid và $\odot$ là phép nhân từng phần tử. Cổng quên $\mathbf{f}_t$ quyết định giữ bao nhiêu thông tin cũ, cổng vào $\mathbf{i}_t$ quyết định ghi bao nhiêu thông tin mới, cổng ra $\mathbf{o}_t$ quyết định đưa bao nhiêu nội dung ô nhớ ra ngoài. Trong nhận dạng dòng chữ, người ta thường dùng LSTM hai chiều (BiLSTM), ghép trạng thái của một LSTM đọc trái sang phải và một LSTM đọc phải sang trái, để mỗi vị trí “thấy” được ngữ cảnh ở cả hai phía --- chẳng hạn, việc nhận ra một nét là phần của “m” hay “n” phụ thuộc vào nét bên cạnh.
+
+\subsection{Cơ chế chú ý và kiến trúc Transformer}
+\label{sec:transformer}
+
+\paragraph{Cơ chế chú ý.} Cơ chế chú ý (\eng{attention}) ra đời trong dịch máy~\cite{bahdanau2015} để bộ giải mã, tại mỗi bước sinh, có thể “nhìn” có chọn lọc vào các vị trí liên quan của đầu vào thay vì nén toàn bộ đầu vào vào một véc-tơ cố định. Tổng quát, cho một truy vấn $\mathbf{q}$ và tập cặp khoá -- giá trị $\{(\mathbf{k}_j, \mathbf{v}_j)\}$, đầu ra là trung bình có trọng số của các giá trị, với trọng số phụ thuộc độ tương đồng giữa truy vấn và khoá:
+\begin{equation}
+  \operatorname{Attn}(\mathbf{q}, K, V) = \sum_j \alpha_j \mathbf{v}_j,
+  \qquad
+  \alpha_j = \frac{\exp\big(s(\mathbf{q}, \mathbf{k}_j)\big)}{\sum_{j'} \exp\big(s(\mathbf{q}, \mathbf{k}_{j'})\big)}.
+  \label{eq:attn-general}
+\end{equation}
+Trong nhận dạng chữ, trọng số $\alpha_j$ có thể hiểu như một \emph{căn chỉnh mềm}: khi sinh ký tự thứ $t$, mô hình tập trung vào vùng ảnh chứa ký tự đó.
+
+\paragraph{Chú ý tích vô hướng co giãn.} Transformer~\cite{vaswani2017attention} dùng hàm tương đồng tích vô hướng, tính song song cho mọi truy vấn dưới dạng ma trận:
+\begin{equation}
+  \operatorname{Attention}(Q, K, V) = \operatorname{softmax}\!\left(\frac{QK^{\top}}{\sqrt{d_k}}\right) V,
+  \label{eq:sdpa}
+\end{equation}
+trong đó $Q = XW^Q$, $K = XW^K$, $V = XW^V$ là các phép chiếu tuyến tính của chuỗi đầu vào $X\in\mathbb{R}^{n\times d}$, và việc chia cho $\sqrt{d_k}$ giữ cho tích vô hướng không quá lớn khiến softmax bão hoà. Khi $Q$, $K$, $V$ cùng lấy từ một chuỗi, ta có \emph{tự chú ý} (\eng{self-attention}); khi $Q$ lấy từ chuỗi đích còn $K$, $V$ lấy từ chuỗi nguồn (ví dụ đặc trưng ảnh), ta có \emph{chú ý chéo} (\eng{cross-attention}).
+
+\paragraph{Chú ý đa đầu.} Để mô hình có thể đồng thời chú ý tới nhiều kiểu quan hệ, phép chú ý được chạy song song trên $h$ đầu với các phép chiếu khác nhau:
+\begin{equation}
+  \operatorname{MHA}(X) = \operatorname{Concat}(\text{head}_1,\dots,\text{head}_h)\,W^O,
+  \quad
+  \text{head}_i = \operatorname{Attention}(XW_i^Q, XW_i^K, XW_i^V).
+  \label{eq:mha}
+\end{equation}
+Hình~\ref{fig:attn} minh hoạ hai phép tính~\eqref{eq:sdpa} và~\eqref{eq:mha}.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.26\textwidth}\centering
+  \includegraphics[width=\linewidth]{transformer_sdpa.png}\caption{Chú ý tích vô hướng co giãn}
+\end{subfigure}\hspace{1.5cm}
+\begin{subfigure}[b]{0.33\textwidth}\centering
+  \includegraphics[width=\linewidth]{transformer_mha.png}\caption{Chú ý đa đầu với $h$ đầu song song}
+\end{subfigure}
+\caption{Cơ chế chú ý trong Transformer\nguon{Vaswani và cộng sự~\cite{vaswani2017attention}}}
+\label{fig:attn}
+\end{figure}
+
+\paragraph{Khối Transformer.} Mỗi khối gồm một lớp chú ý đa đầu và một mạng truyền thẳng hai lớp áp dụng độc lập cho từng vị trí, mỗi lớp con có kết nối tắt và chuẩn hoá tầng (\eng{layer normalization})~\cite{ba2016layernorm}:
+\begin{align}
+  X' &= X + \operatorname{MHA}\big(\operatorname{LN}(X)\big), \nonumber\\
+  X'' &= X' + \operatorname{FFN}\big(\operatorname{LN}(X')\big),
+  \qquad \operatorname{FFN}(\mathbf{x}) = W_2\,\sigma(W_1\mathbf{x} + \mathbf{b}_1) + \mathbf{b}_2.
+  \label{eq:tblock}
+\end{align}
+(Dạng trên là biến thể chuẩn hoá trước --- \eng{pre-LN} --- được dùng phổ biến trong các mô hình lớn hiện nay; bài báo gốc đặt chuẩn hoá sau mỗi lớp con, như trong Hình~\ref{fig:transformer}.) Kiến trúc gốc gồm một chồng $N$ khối mã hoá (bên trái) và một chồng $N$ khối giải mã (bên phải); khối giải mã có thêm lớp chú ý chéo lên đầu ra của bộ mã hoá. Các LLM hiện nay chỉ giữ lại nửa bên phải (bỏ chú ý chéo), còn các mô hình OCR như TrOCR dùng cả hai nửa.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.46\textwidth]{transformer_arch.png}
+\caption{Kiến trúc Transformer mã hoá -- giải mã\nguon{Vaswani và cộng sự~\cite{vaswani2017attention}}}
+\label{fig:transformer}
+\end{figure}
+
+\paragraph{Mã hoá vị trí.} Phép chú ý~\eqref{eq:sdpa} không phân biệt thứ tự: hoán vị các hàng của $X$ chỉ hoán vị các hàng của đầu ra. Vì vậy, thông tin vị trí phải được bổ sung tường minh. Transformer gốc cộng vào mỗi vị trí $pos$ một véc-tơ hình sin:
+\begin{equation}
+  PE_{(pos,\,2i)} = \sin\!\left(\frac{pos}{10000^{2i/d}}\right),\qquad
+  PE_{(pos,\,2i+1)} = \cos\!\left(\frac{pos}{10000^{2i/d}}\right).
+  \label{eq:posenc}
+\end{equation}
+Các mô hình ngôn ngữ lớn hiện nay thường dùng mã hoá vị trí quay (RoPE), xoay các véc-tơ truy vấn và khoá một góc tỉ lệ với vị trí, để tích vô hướng $\mathbf{q}_m^{\top}\mathbf{k}_n$ chỉ phụ thuộc vào khoảng cách tương đối $m-n$. Với ảnh, vị trí là hai chiều (hàng, cột); đây là chi tiết quan trọng để mô hình biết một mảnh ảnh nằm ở dòng nào của trang (Mục~\ref{sec:vlm-read}).
+
+\paragraph{Giải mã tự hồi quy và mặt nạ nhân quả.} Khi dùng làm bộ giải mã sinh chuỗi, tự chú ý được áp \emph{mặt nạ nhân quả}: vị trí $t$ chỉ được chú ý tới các vị trí $\le t$, bằng cách cộng $-\infty$ vào các phần tử phía trên đường chéo của $QK^\top$ trước softmax. Nhờ vậy, khi huấn luyện có thể tính song song mất mát cho mọi vị trí, còn khi suy luận mô hình sinh lần lượt từng token.
+
+\paragraph{Độ phức tạp.} Chi phí của tự chú ý là $O(n^2 d)$ theo độ dài chuỗi $n$. Đây là lý do số token đại diện cho một ảnh (Mục~\ref{sec:vlm-res}) ảnh hưởng trực tiếp tới chi phí và độ trễ của VLM, và là lý do các VLM phải \emph{nén} ảnh thành một số lượng token hữu hạn.
+
+\subsection{Vision Transformer}
+\label{sec:vit}
+
+Vision Transformer (ViT)~\cite{dosovitskiy2021vit} áp dụng Transformer trực tiếp cho ảnh bằng cách coi ảnh như một chuỗi mảnh. Ảnh $\mathbf{x}\in\mathbb{R}^{H\times W\times C}$ được chia thành $N = HW/P^2$ mảnh vuông kích thước $P\times P$; mỗi mảnh được duỗi thẳng thành véc-tơ $\mathbf{x}_p^i\in\mathbb{R}^{P^2C}$ và chiếu tuyến tính vào không gian $d$ chiều:
+\begin{equation}
+  \mathbf{z}_0 = \big[\,\mathbf{x}_{\text{class}};\; \mathbf{x}_p^1 E;\; \mathbf{x}_p^2 E;\; \dots;\; \mathbf{x}_p^N E\,\big] + E_{\text{pos}},
+  \qquad E\in\mathbb{R}^{(P^2C)\times d},\ E_{\text{pos}}\in\mathbb{R}^{(N+1)\times d},
+  \label{eq:vit}
+\end{equation}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{vit.pdf}
+\caption{Vision Transformer: ảnh được chia mảnh, chiếu tuyến tính, cộng mã hoá vị trí rồi đưa vào bộ mã hoá Transformer\nguon{Dosovitskiy và cộng sự~\cite{dosovitskiy2021vit}}}
+\label{fig:vit}
+\end{figure}
+rồi đi qua $L$ khối Transformer~\eqref{eq:tblock} (Hình~\ref{fig:vit}). Khác với CNN, ngay từ lớp đầu tiên mỗi mảnh đã có thể chú ý tới mọi mảnh khác trong ảnh, nên ViT nắm bắt được quan hệ toàn cục (ví dụ quan hệ giữa các dòng trên trang) dễ hơn.
+
+Kích thước mảnh quyết định “độ mịn” mà ViT nhìn thấy. Ví dụ, ảnh $448\times448$ với $P=14$ cho $32\times32 = 1024$ mảnh. Nếu một dòng chữ chỉ cao 14 điểm ảnh, toàn bộ chiều cao dòng --- kể cả dấu thanh phía trên và nét móc phía dưới --- chỉ nằm gọn trong \emph{một hàng mảnh}, và một ký tự rộng khoảng 7--10 điểm ảnh chiếm chưa tới một mảnh. Khi đó, thông tin về dấu thanh phải được mã hoá bên trong véc-tơ của một mảnh chung với phần thân chữ. Phân tích này cho thấy vì sao độ phân giải đầu vào là nút thắt với chữ nhỏ dày đặc, và là cơ sở lý thuyết cho các chiến lược phóng to ảnh ở Mục~\ref{sec:chienluoc}.
+
+Các biến thể như Swin Transformer~\cite{liu2021swin} tính chú ý trong các cửa sổ cục bộ dịch chuyển và gộp dần các mảnh, tạo ra biểu diễn phân cấp như CNN với chi phí tuyến tính theo kích thước ảnh; Swin được dùng làm bộ mã hoá trong Donut và Nougat (Mục~\ref{sec:ocrfree}).
+
+\subsection{Token hoá văn bản}
+\label{sec:token}
+
+Các bộ giải mã Transformer không sinh trực tiếp ký tự mà sinh \emph{token} thuộc một bộ từ vựng hữu hạn $\mathcal{V}$. Ở mỗi bước, véc-tơ ẩn cuối $\mathbf{h}_t$ được chiếu ra $|\mathcal{V}|$ chiều và chuẩn hoá bằng softmax:
+\begin{equation}
+  p(a_t = v \mid a_{<t}, \cdot) = \frac{\exp(\mathbf{w}_v^{\top}\mathbf{h}_t)}{\sum_{v'\in\mathcal{V}} \exp(\mathbf{w}_{v'}^{\top}\mathbf{h}_t)}.
+  \label{eq:softmax-vocab}
+\end{equation}
+
+Có ba lựa chọn cho đơn vị token:
+\begin{itemize}
+  \item \textbf{Ký tự:} từ vựng nhỏ, không có từ ngoài từ vựng, nhưng chuỗi dài. Đây là lựa chọn của CRNN, SVTR và phần lớn hệ thống OCR chuyên biệt: lớp đầu ra có đúng $|\mathcal{A}|+1$ phần tử (thêm ký hiệu rỗng).
+  \item \textbf{Từ:} chuỗi ngắn nhưng từ vựng khổng lồ và không xử lý được từ mới.
+  \item \textbf{Từ con} (\eng{subword}): điểm cân bằng giữa hai cực trên, được dùng trong mọi mô hình ngôn ngữ lớn.
+\end{itemize}
+
+Thuật toán mã hoá cặp byte (BPE)~\cite{sennrich2016bpe} xây dựng từ vựng từ con như sau: khởi đầu với từ vựng gồm các ký tự (hoặc các byte, với BPE mức byte); lặp lại việc đếm tần suất mọi cặp token liền kề trong kho ngữ liệu và gộp cặp xuất hiện nhiều nhất thành một token mới, cho tới khi đạt kích thước từ vựng mong muốn. SentencePiece~\cite{kudo2018sentencepiece} hiện thực BPE và mô hình unigram trực tiếp trên chuỗi thô, coi khoảng trắng là một ký hiệu thường, nên không phụ thuộc vào bộ tách từ của từng ngôn ngữ --- một tính chất quan trọng với tiếng Việt. Các họ mô hình dùng trong khoá luận có từ vựng rất lớn; chẳng hạn Gemma 3 dùng bộ token hoá SentencePiece với khoảng 262 nghìn mục~\cite{gemma3}.
+
+Token hoá có ba hệ quả trực tiếp đối với OCR tiếng Việt bằng mô hình ngôn ngữ:
+\begin{enumerate}
+  \item \textbf{Chi phí:} số token đầu ra quyết định chi phí và độ trễ. Âm tiết có dấu ít phổ biến trong kho huấn luyện có thể bị tách thành nhiều token (thậm chí nhiều byte), làm một trang tiếng Việt tốn nhiều token hơn một trang tiếng Anh cùng số ký tự.
+  \item \textbf{Đơn vị quyết định:} mô hình quyết định theo token chứ không theo ký tự. Nếu “Việt” là một token, việc chọn sai token có thể làm sai cùng lúc nhiều ký tự; ngược lại, việc đoán cả âm tiết như một khối giúp mô hình tận dụng tri thức ngôn ngữ nhưng cũng dễ “chọn nhầm” một âm tiết phổ biến hơn thay cho âm tiết thực sự có trong ảnh.
+  \item \textbf{Biểu diễn Unicode:} mô hình có thể sinh ra ký tự ở dạng dựng sẵn hoặc tổ hợp tuỳ cách token hoá, nên việc chuẩn hoá NFC trước khi so sánh (Mục~\ref{sec:unicode}) là bắt buộc.
+\end{enumerate}

@@ -1,0 +1,8 @@
+{
+ "th": 0.55,
+ "th_high": 0.925,
+ "chon_tren": "dev (cùng mức khoanh nhầm ô sạch với bản v1: th_high 3,7%, th 6,4%)",
+ "ckpt_goc": "results_v8_trace/strike_seg/unet_r18_v2.pt (train tiếp từ v1, epoch 4/6, AP dev 0,926)",
+ "thay_doi": "nét gạch 2–6 px, phủ tới 6 từ, mẫu âm gạch chân (scripts/strike_seg_train.py)",
+ "test": "ngưỡng 0,925: recall ô có gạch 77,6% (v1 0,885: 78,2%), ô sạch bị che 3,4% (v1: 4,7%)"
+}

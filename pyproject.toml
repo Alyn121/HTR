@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vn-htr-llm-thesis"
+version = "1.0.0"
+description = "Đánh giá khả năng nhận dạng chữ viết tay tiếng Việt bằng các mô hình ngôn ngữ lớn (Khóa luận tốt nghiệp — UET-VNU)."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Lý Quốc An" }]
+dependencies = [
+    "Pillow>=10.0.0",
+    "python-dotenv>=1.0.0",
+    "pyyaml>=6.0",
+    "jiwer>=3.0.0",
+    "numpy>=1.24.0",
+    "rich>=13.0.0",
+    "pandas>=2.0.0",
+    "rapidfuzz>=3.0.0",
+]
+
+[project.optional-dependencies]
+torch = ["torch>=2.1.0", "torchvision>=0.16.0"]
+viz = ["matplotlib>=3.7.0"]
+dev = ["pytest>=8.0.0", "ruff>=0.6.0"]
+
+[project.scripts]
+vn-htr = "src.pipeline.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+exclude = [
+    "data",
+    "results*",
+    "inference",
+    "models",
+    "dist",
+    "docs/thesis/latex*",
+]
+
+[tool.ruff.lint]
+select = ["E", "F"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Frozen for SHA256 crop-cache provenance across historical runs
+"src/blocks.py" = ["E702"]
+"src/blocks_flex.py" = ["E702"]
+# Standalone experiment/evaluation scripts bootstrap sys.path to repo root
+"scripts/*.py" = ["E402"]
+"tools/**/*.py" = ["E402"]

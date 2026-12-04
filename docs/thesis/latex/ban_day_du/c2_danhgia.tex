@@ -1,0 +1,384 @@
+% ---------------------------------------------------------------------
+\section{Kỹ thuật sử dụng VLM qua câu lệnh cho bài toán OCR}
+\label{sec:prompting}
+% ---------------------------------------------------------------------
+
+\subsection{Chỉ dẫn hệ thống và câu lệnh không mẫu}
+
+Với VLM, “lập trình” hành vi mô hình được thực hiện qua văn bản: \textbf{chỉ dẫn hệ thống} (\eng{system instruction}) đặt vai trò và các nguyên tắc chung, còn \textbf{câu lệnh} (\eng{prompt}) mô tả nhiệm vụ cụ thể cho từng yêu cầu. Cách dùng không kèm ví dụ mẫu gọi là không mẫu; kèm vài ví dụ gọi là ít mẫu~\cite{brown2020gpt3}. Với OCR ảnh, cách dùng ít mẫu tốn thêm rất nhiều token (mỗi ví dụ là một ảnh kèm văn bản) nên khoá luận dùng câu lệnh không mẫu.
+
+Với bài toán OCR, câu lệnh ảnh hưởng trực tiếp tới con số đo được theo những cách không liên quan tới năng lực đọc chữ của mô hình. Ví dụ điển hình là \textbf{lời dẫn} (\eng{preamble}): dù được yêu cầu “chỉ trả về văn bản”, mô hình vẫn có thể mở đầu bằng câu “Dưới đây là nội dung được chép lại từ ảnh:” hoặc bọc kết quả trong khối mã markdown --- một hệ quả của tinh chỉnh chỉ dẫn (Mục~\ref{sec:instruct}). Toàn bộ phần thừa này bị tính là ký tự chèn, làm CER tăng vọt dù phần chữ được đọc hoàn toàn đúng. Vì vậy, chỉ dẫn hệ thống phải quy định rõ:
+\begin{itemize}
+  \item \textbf{Định dạng đầu ra:} chỉ văn bản thuần, không lời chào, không giải thích, không markdown.
+  \item \textbf{Nguyên tắc trung thực:} giữ nguyên lỗi chính tả, chữ viết tắt, dấu câu, cách xuống dòng của người viết; không biên tập, không suy đoán chữ không có nét trong ảnh. Nguyên tắc này nhằm kéo trọng số của thành phần tiên nghiệm ngôn ngữ trong~\eqref{eq:poe} xuống.
+\end{itemize}
+Câu lệnh và chỉ dẫn hệ thống phải được \textbf{giữ nguyên} khi so sánh giữa các mô hình; nếu không, con số của các mô hình không so được với nhau.
+
+\subsection{Chuỗi suy luận và câu lệnh theo thể loại}
+
+Kỹ thuật chuỗi suy luận (Mục~\ref{sec:reasoning}) có thể được áp dụng vào câu lệnh OCR bằng cách liệt kê các bước cần làm: quét bố cục từ trên xuống, nhận diện tiêu đề và các ô thông tin; soi kỹ các cặp nét dễ nhầm (u -- n, o -- a, d -- đ, ch -- nh); phân biệt năm dấu thanh và các dấu mũ, dấu móc; dùng ngữ cảnh để đoán chữ viết tháu nhưng giữ nguyên lỗi chính tả của người viết; và cuối cùng rà soát để không bỏ sót, không lặp và không bịa thêm dòng nào. Với các mô hình không hỗ trợ tham số điều chỉnh mức suy luận, câu lệnh dạng này là cách duy nhất để khuyến khích mô hình phân tích kỹ trước khi trả lời.
+
+Ngoài ra, nội dung trang viết có nhiều thể loại với đặc điểm khác nhau: thơ cần giữ đúng ngắt dòng theo câu thơ, bài luyện chữ có các câu lặp lại mà mô hình dễ “tóm gọn”, bài văn có đoạn dài và dấu câu dày đặc, bài toán cần giữ công thức ở dạng văn bản thô (ví dụ “x\^{}2”, “2/3”) thay vì chuyển sang LaTeX. Một câu lệnh chung khó xử lý tốt mọi thể loại; do đó có thể phân loại ảnh theo thể loại rồi dùng câu lệnh riêng cho từng loại. Khoá luận phân loại thể loại dựa trên văn bản chuẩn bằng các quy tắc từ khoá và thống kê (tỉ lệ từ lặp, mật độ ký hiệu toán, tỉ lệ từ tiếng Anh, độ dài dòng trung bình). Việc phân loại dựa trên văn bản chuẩn chỉ phục vụ phân tích trong thực nghiệm; trong ứng dụng thực tế không có văn bản chuẩn, và khi đó cần một bước phân loại dựa trên ảnh hoặc dùng câu lệnh chung.
+
+\subsection{Đầu ra có cấu trúc}
+
+Khi cần mô hình trả về dữ liệu có cấu trúc --- như danh sách hộp bao dòng --- câu lệnh yêu cầu mô hình xuất đúng một mảng JSON theo mẫu cho trước. Tuy nhiên, đầu ra của mô hình về bản chất vẫn là văn bản tự do (Mục~\ref{sec:grounding}): mô hình có thể bọc JSON trong khối mã markdown, trả thiếu dấu ngoặc, trả hộp theo từng từ thay vì từng dòng, hoặc nhầm thứ tự trục toạ độ. Do đó, phía sử dụng luôn cần một lớp phân tích cú pháp phòng vệ: bóc phần mảng JSON ra khỏi văn bản, loại các phần tử sai định dạng hoặc ngoài miền giá trị, và có phương án dự phòng khi toàn bộ đầu ra không dùng được. Một điểm dễ bị bỏ qua là chỉ dẫn hệ thống dành cho OCR (“chỉ trả về văn bản đọc được”) \emph{mâu thuẫn} với yêu cầu trả JSON toạ độ; bước phát hiện dòng vì thế phải dùng một chỉ dẫn hệ thống riêng.
+
+\subsection{Hiện tượng ảo giác trong OCR}
+
+Ảo giác (\eng{hallucination}) là hiện tượng mô hình sinh nội dung trôi chảy, hợp lý về ngôn ngữ nhưng không có căn cứ trong đầu vào~\cite{ji2023hallucination}. Trong OCR, ảo giác biểu hiện dưới nhiều dạng: thêm câu không có trong ảnh, “hoàn thiện” một câu bị cắt ở mép ảnh, sửa lỗi chính tả của người viết, lặp một dòng nhiều lần, hoặc với ảnh khó đọc thì bịa ra cả một đoạn. Cơ chế của các dạng này đã được phân tích ở Mục~\ref{sec:vlm-read}. Ảo giác nguy hiểm hơn lỗi nhận dạng thông thường vì văn bản sinh ra trông hoàn toàn hợp lý, người dùng khó phát hiện nếu không đối chiếu với ảnh. Vì vậy, hệ thống độ đo của khoá luận có bước phân loại dạng thất bại để phát hiện riêng các trường hợp này (Mục~\ref{sec:failure}).
+
+% ---------------------------------------------------------------------
+\section{Các chiến lược xử lý ảnh đầu vào}
+\label{sec:chienluoc}
+% ---------------------------------------------------------------------
+
+Cùng một mô hình và cùng một câu lệnh, cách chuẩn bị ảnh trước khi gửi lên có thể thay đổi đáng kể kết quả. Mục này phân tích ba chiến lược được khảo sát (Hình~\ref{fig:strategies}), dựa trên các cơ chế đã trình bày ở Mục~\ref{sec:vlm}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=1.1cm, text width=2.6cm, fill=gray!8},
+  vlm/.style={draw, rounded corners=2pt, align=center, minimum height=1.1cm, text width=3.4cm, fill=blue!12},
+  ttl/.style={font=\bfseries, anchor=west},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+% (a) Toàn trang
+\node[ttl] at (0,1.0) {(a) Toàn trang (\sFull)};
+\node[box] (a1) at (1.4,0) {Trang};
+\node[vlm] (a2) at (5.8,0) {VLM\\(1 yêu cầu)};
+\node[box] (a3) at (10.2,0) {Văn bản};
+\draw[arr] (a1) -- (a2); \draw[arr] (a2) -- (a3);
+% (b) Cắt dòng
+\node[ttl] at (0,-1.4) {(b) Cắt dòng hai giai đoạn (\sLine)};
+\node[box] (b1) at (1.4,-2.4) {Trang};
+\node[vlm] (b2) at (5.8,-2.4) {VLM phát hiện dòng\\(\texttt{box\_2d})};
+\node[box] (b3) at (10.2,-2.4) {Hậu xử lý hộp,\\cắt $K$ dòng};
+\node[vlm, text width=3.0cm] (b4) at (10.2,-4.3) {VLM $\times K$\\(mỗi dòng 1 yêu cầu)};
+\node[vlm] (b5) at (5.8,-4.3) {Ghép theo thứ tự\\bằng ký tự xuống dòng};
+\node[box] (b6) at (1.4,-4.3) {Văn bản};
+\draw[arr] (b1) -- (b2); \draw[arr] (b2) -- (b3); \draw[arr] (b3) -- (b4);
+\draw[arr] (b4) -- (b5); \draw[arr] (b5) -- (b6);
+% (c) Ghép đa tỉ lệ
+\node[ttl] at (0,-5.8) {(c) Ghép đa tỉ lệ (\sTile)};
+\node[box] (c1) at (1.4,-6.8) {Trang +\\$R$ dải phóng to};
+\node[vlm] (c2) at (5.8,-6.8) {VLM\\(1 yêu cầu, $R{+}1$ ảnh)};
+\node[box] (c3) at (10.2,-6.8) {Văn bản};
+\draw[arr] (c1) -- (c2); \draw[arr] (c2) -- (c3);
+\end{tikzpicture}
+\caption{Ba chiến lược xử lý ảnh đầu vào được khảo sát trong khoá luận}
+\label{fig:strategies}
+\end{figure}
+
+\subsection{Chiến lược toàn trang}
+
+Cách đơn giản nhất là gửi nguyên ảnh trang trong một yêu cầu duy nhất. Ưu điểm: chi phí thấp nhất (một yêu cầu mỗi trang), mô hình thấy toàn bộ ngữ cảnh nên có thể dùng nội dung dòng trên để đoán dòng dưới, và không phụ thuộc vào bất kỳ bước phân đoạn nào. Nhược điểm: theo Bước 5 ở Mục~\ref{sec:vlm-read}, mô hình phải tự duy trì thứ tự của tất cả các dòng trong một lần sinh dài; và theo phân tích mật độ thông tin ở Mục~\ref{sec:vlm-res}, với trang dày chữ mỗi token thị giác phải mang nhiều ký tự, khiến chi tiết như dấu thanh dễ bị mất.
+
+\subsection{Chiến lược cắt dòng}
+\label{sec:linechunk}
+
+Chiến lược cắt dòng tái hiện kiến trúc hai giai đoạn của PaddleOCR (Hình~\ref{fig:twostage}), nhưng thay cả bộ phát hiện lẫn bộ nhận dạng bằng VLM: trước tiên phân đoạn trang thành các dòng, sau đó nhận dạng từng dòng độc lập và ghép kết quả theo thứ tự từ trên xuống.
+
+\paragraph{Phân đoạn dòng.} Có ba cách tiếp cận:
+\begin{itemize}
+  \item \textbf{Chiếu histogram} (\eng{projection profile}): cộng số điểm ảnh tối theo từng hàng; các vùng có tổng thấp là khoảng trống giữa hai dòng. Cách này nhanh nhưng thất bại khi dòng nghiêng, dòng cong hoặc các dòng chạm nhau.
+  \item \textbf{Mô hình phát hiện học sâu} như DB (Mục~\ref{sec:det}): kết quả tốt nhưng là một phụ thuộc học máy nặng cần triển khai cục bộ, và thường cần tinh chỉnh cho chữ viết tay.
+  \item \textbf{Định vị bằng VLM} (Mục~\ref{sec:grounding}): yêu cầu chính VLM trả về hộp bao của từng dòng. Cách này không cần huấn luyện hay triển khai thêm mô hình, nhưng độ chính xác của hộp phụ thuộc vào khả năng định vị của mô hình, vốn không được thiết kế riêng cho chữ viết tay dày đặc; mô hình có thể bỏ sót dòng ngắn, dòng sát mép, hoặc trả hộp theo từ. Một cách giảm bỏ sót là chạy hai lượt: lượt đầu phát hiện, lượt sau đưa lại số dòng đã tìm được và yêu cầu mô hình rà soát các dòng còn thiếu.
+\end{itemize}
+
+\paragraph{Hậu xử lý hình học.} Sau khi có hộp bao, cần: loại hộp quá thấp (chấm mực, nét thừa) hoặc quá cao (hộp phủ cả trang); \textbf{gộp các hộp chồng lấn nhiều theo trục dọc} (trường hợp mô hình trả hộp theo từng từ thay vì từng dòng); sắp xếp theo toạ độ dọc; và \textbf{nới rộng hộp} (\eng{padding}) một tỉ lệ theo chiều cao dòng để không cắt mất dấu thanh phía trên và nét móc phía dưới --- vai trò tương tự bước giãn đa giác của DB~\eqref{eq:db-shrink}. Với hai hộp có khoảng dọc $[y_0, y_1]$ và $[y'_0, y'_1]$, chiều cao tương ứng $h$ và $h'$, tiêu chí gộp cùng dòng có dạng
+\begin{equation}
+  \min(y_1, y'_1) - \max(y_0, y'_0) \;>\; \rho \cdot \min(h, h'),
+  \label{eq:merge}
+\end{equation}
+trong đó $\rho$ là ngưỡng tỉ lệ chồng lấn (ví dụ $0{,}5$). Bước gộp này không chỉ để kết quả gọn: nếu thiếu nó, một lần mô hình hiểu sai câu lệnh và trả hộp theo từ sẽ sinh ra hàng trăm ảnh cắt cho một trang, và giai đoạn nhận dạng phía sau sẽ tiêu hết hạn mức chỉ trong vài phút.
+
+\paragraph{Phân tích.} Về lý thuyết, cắt dòng loại bỏ gốc rễ của lỗi bỏ dòng và lặp dòng (Bước 5, Mục~\ref{sec:vlm-read}) và giảm mạnh mật độ thông tin trên mỗi token (Mục~\ref{sec:vlm-res}). Tuy nhiên, chiến lược này có ba cái giá: (i) \textbf{mất ngữ cảnh} giữa các dòng, nên thành phần tiên nghiệm ngôn ngữ trong~\eqref{eq:poe} chỉ còn ngữ cảnh trong một dòng --- đúng hạn chế của OCR hai giai đoạn (Mục~\ref{sec:ocr2stage-limit}); (ii) \textbf{số yêu cầu tăng} bằng số dòng mỗi trang --- với trung vị 16 dòng, chi phí và áp lực lên hạn mức tăng hơn mười lần; (iii) \textbf{sai số lan truyền} từ bước phân đoạn theo~\eqref{eq:error-prop}: một dòng bị bỏ sót ở bước phát hiện là một dòng mất hẳn trong kết quả, và một hộp cắt lẹm sang dòng kế bên sẽ sinh chữ thừa. Ngoài ra, như đã phân tích, khi ảnh gốc chỉ $448\times448$ thì phóng to một dải không tạo thêm thông tin mới. Do các yếu tố ngược chiều này, hiệu quả thực của chiến lược cắt dòng cần được kiểm chứng bằng thực nghiệm chứ không thể suy ra từ lý thuyết.
+
+\subsection{Chiến lược ghép đa tỉ lệ}
+\label{sec:tiling}
+
+Chiến lược ghép đa tỉ lệ (\eng{multi-scale tiling}) kết hợp ưu điểm của hai cách trên, và có thể xem là phiên bản \emph{phía người dùng} của kỹ thuật chia ô độ phân giải cao trong LLaVA-NeXT, Monkey hay InternVL (Bảng~\ref{tab:vlm-res}). Ảnh trang được cắt theo lưới hình học thuần tuý thành $R$ dải ngang (ví dụ nửa trên và nửa dưới), các dải gối đầu nhau một tỉ lệ $\omega$ để dòng nằm ở ranh giới không bị cắt đôi mà luôn xuất hiện trọn vẹn ở ít nhất một dải. Với ảnh chiều cao $H$, $R$ dải và tỉ lệ gối đầu $\omega$ tính theo chiều cao dải, chiều cao mỗi dải $h$ thoả mãn
+\begin{equation}
+  R\,h - (R-1)\,\omega h = H \quad\Longrightarrow\quad h = \frac{H}{R - (R-1)\,\omega}.
+  \label{eq:tile}
+\end{equation}
+Ví dụ, với $H = 448$, $R = 2$ và $\omega = 0{,}15$, mỗi dải cao khoảng $448/1{,}85 \approx 242$ điểm ảnh, và hai dải chồng lên nhau khoảng 36 điểm ảnh --- đủ chứa trọn một đến hai dòng chữ (Hình~\ref{fig:tiling-example}).
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.3\textwidth}\centering
+  \includegraphics[width=\linewidth]{tile_overview.jpg}\caption{Ảnh toàn trang}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.3\textwidth}\centering
+  \includegraphics[width=\linewidth]{tile_top.jpg}\caption{Dải trên (hàng 0--242)}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.3\textwidth}\centering
+  \includegraphics[width=\linewidth]{tile_bottom.jpg}\caption{Dải dưới (hàng 206--448)}
+\end{subfigure}
+\caption{Ví dụ ghép đa tỉ lệ với $R=2$, $\omega=0{,}15$ trên một ảnh của tập dữ liệu: ba ảnh được gửi trong cùng một yêu cầu; hai dải gối đầu nhau 36 điểm ảnh ở giữa trang}
+\label{fig:tiling-example}
+\end{figure}
+
+Sau đó, \textbf{ảnh toàn trang và các dải phóng to được gửi cùng nhau trong một yêu cầu duy nhất}, tận dụng khả năng nhận nhiều ảnh đầu vào của VLM. Ảnh toàn trang cung cấp bố cục, thứ tự dòng và ngữ cảnh xuyên suốt; các dải phóng to cung cấp chi tiết nét và dấu thanh. Câu lệnh phải nói rõ vai trò của từng ảnh và yêu cầu mô hình không đọc lặp các dòng nằm ở vùng gối đầu.
+
+So với cắt dòng, ghép đa tỉ lệ \textbf{không phụ thuộc bộ phát hiện dòng} (không có sai số lan truyền~\eqref{eq:error-prop}), giữ nguyên số yêu cầu là một mỗi trang, và không làm mất ngữ cảnh. Cái giá là số token đầu vào tăng (thêm $R$ ảnh) và rủi ro mô hình đọc lặp ở vùng gối đầu. Bảng~\ref{tab:strategies} tóm tắt so sánh định tính giữa ba chiến lược.
+
+\begin{table}[htbp]
+\centering
+\caption{So sánh định tính ba chiến lược xử lý ảnh đầu vào}
+\label{tab:strategies}
+\small
+\begin{tabularx}{\textwidth}{@{}p{4.2cm}XXX@{}}
+\toprule
+\textbf{Tiêu chí} & \textbf{Toàn trang} & \textbf{Cắt dòng} & \textbf{Ghép đa tỉ lệ}\\
+\midrule
+Số yêu cầu mỗi trang & 1 & 1--2 (phát hiện) + số dòng & 1\\
+Phụ thuộc bộ phát hiện dòng & Không & Có & Không\\
+Ngữ cảnh giữa các dòng & Đầy đủ & Mất & Đầy đủ\\
+Mật độ ký tự trên mỗi token thị giác & Cao & Thấp & Trung bình\\
+Nguồn gốc lỗi bỏ/lặp dòng & Mô hình & Bộ phát hiện & Mô hình, thêm vùng gối đầu\\
+Token đầu vào mỗi trang & Thấp & Cao (cộng dồn) & Trung bình\\
+Kiểm tra được bằng mắt trước khi nhận dạng & Không cần & Có (xem hộp bao) & Không cần\\
+Tương ứng trong các hệ thống khác & VLM dùng mặc định & PaddleOCR (hai giai đoạn) & AnyRes, Monkey, InternVL\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Các độ đo đánh giá}
+\label{sec:dodo}
+% ---------------------------------------------------------------------
+
+\subsection{Chuẩn hoá văn bản}
+
+Trước khi so sánh, cả dự đoán và văn bản chuẩn đều qua cùng một hàm chuẩn hoá $\nu$: (i) chuẩn hoá Unicode NFC (Mục~\ref{sec:unicode}); (ii) thay mọi chuỗi khoảng trắng --- kể cả ký tự xuống dòng --- bằng một dấu cách; (iii) cắt khoảng trắng hai đầu; (iv) chuyển về chữ thường. Dấu thanh và dấu câu được giữ nguyên. Việc gộp xuống dòng thành dấu cách có nghĩa là độ đo không phạt việc ngắt dòng khác đi, mà chỉ đo nội dung chữ; việc chuyển chữ thường có nghĩa là lỗi viết hoa không được tính. Đây là các lựa chọn có chủ ý để độ đo tập trung vào năng lực đọc chữ, và phải được nêu rõ khi trích dẫn số liệu.
+
+\subsection{Khoảng cách Levenshtein và tỉ lệ lỗi ký tự}
+
+Khoảng cách Levenshtein~\cite{levenshtein1966} giữa hai chuỗi $a$ và $b$ là số phép biến đổi tối thiểu --- thay thế ($S$), chèn ($I$), xoá ($D$) một ký tự --- để biến chuỗi này thành chuỗi kia. Nó được tính bằng quy hoạch động~\cite{wagner1974} (Thuật toán~\ref{alg:lev}):
+\begin{equation}
+  D(i,j) = \min
+  \begin{cases}
+    D(i-1, j) + 1 \\
+    D(i, j-1) + 1 \\
+    D(i-1, j-1) + \mathbb{1}[a_i \ne b_j]
+  \end{cases},
+  \qquad D(i,0)=i,\ D(0,j)=j,
+  \label{eq:lev}
+\end{equation}
+với độ phức tạp thời gian $O(|a|\cdot|b|)$.
+
+\begin{algorithm}[htbp]
+\caption{Khoảng cách Levenshtein bằng quy hoạch động}
+\label{alg:lev}
+\begin{algorithmic}[1]
+\Require chuỗi $a$ độ dài $m$, chuỗi $b$ độ dài $n$
+\Ensure $d_{\mathrm{L}}(a,b)$
+\For{$i \gets 0$ \textbf{đến} $m$} \State $D[i][0] \gets i$ \EndFor
+\For{$j \gets 0$ \textbf{đến} $n$} \State $D[0][j] \gets j$ \EndFor
+\For{$i \gets 1$ \textbf{đến} $m$}
+  \For{$j \gets 1$ \textbf{đến} $n$}
+    \State $c \gets 0$ \textbf{nếu} $a_i = b_j$, \textbf{ngược lại} $c \gets 1$
+    \State $D[i][j] \gets \min\big(D[i-1][j]+1,\; D[i][j-1]+1,\; D[i-1][j-1]+c\big)$
+  \EndFor
+\EndFor
+\State \Return $D[m][n]$
+\end{algorithmic}
+\end{algorithm}
+
+Bảng~\ref{tab:lev-example} minh hoạ bảng quy hoạch động cho dự đoán “toi” và văn bản chuẩn “tôi”: ô cuối có giá trị 1, ứng với một phép thay thế “o” $\to$ “ô”.
+
+\begin{table}[htbp]
+\centering
+\caption{Bảng quy hoạch động Levenshtein giữa “toi” (hàng) và “tôi” (cột)}
+\label{tab:lev-example}
+\begin{tabular}{c|cccc}
+      & $\epsilon$ & t & ô & i\\
+\hline
+$\epsilon$ & 0 & 1 & 2 & 3\\
+t     & 1 & 0 & 1 & 2\\
+o     & 2 & 1 & 1 & 2\\
+i     & 3 & 2 & 2 & \textbf{1}\\
+\end{tabular}
+\end{table}
+
+Tỉ lệ lỗi ký tự của một mẫu là
+\begin{equation}
+  \CER = \frac{S + I + D}{N_{\text{ref}}},
+  \label{eq:cer}
+\end{equation}
+trong đó $N_{\text{ref}}$ là số ký tự của văn bản chuẩn. Cần lưu ý CER \textbf{không bị chặn trên bởi 1}: nếu mô hình sinh ra 100 ký tự trong khi văn bản chuẩn chỉ có 3 ký tự, số phép chèn là 97 và CER xấp xỉ 32. Việc tách riêng $S$, $I$, $D$ cũng cho biết xu hướng của mô hình: $I \gg D$ nghĩa là mô hình hay bịa thêm, còn $D \gg I$ nghĩa là mô hình hay đọc thiếu (bỏ dòng, hoặc bộ phát hiện bỏ sót dòng).
+
+\subsection{CER không dấu và tỉ lệ lỗi do dấu}
+\label{sec:cer-nd}
+
+Để tách lỗi dấu thanh khỏi lỗi mặt chữ, khoá luận tính thêm CER trên văn bản đã bỏ dấu. Gọi $\delta(\cdot)$ là hàm bỏ mọi dấu thanh và dấu phụ (Mục~\ref{sec:unicode}; ví dụ “tiếng Việt” $\to$ “tieng Viet”, “đ” $\to$ “d”):
+\begin{equation}
+  \CER_{\text{nd}} = \frac{d_{\mathrm{L}}\big(\delta(\nu(\hat y)),\, \delta(\nu(y))\big)}{|\delta(\nu(y))|}.
+  \label{eq:cer-nd}
+\end{equation}
+Từ đó, \textbf{tỉ lệ lỗi do dấu} (DES) được định nghĩa là phần CER biến mất khi bỏ dấu:
+\begin{equation}
+  \mathrm{DES} = \max\!\left(0,\ \frac{\CER - \CER_{\text{nd}}}{\CER}\right).
+  \label{eq:des}
+\end{equation}
+Diễn giải: nếu CER cao nhưng $\CER_{\text{nd}} \approx 0$ thì $\mathrm{DES} \approx 1$, tức mô hình đọc đúng mặt chữ nhưng đặt sai dấu --- loại lỗi có thể khắc phục bằng câu lệnh tốt hơn, bằng chiến lược phóng to ảnh, hoặc bằng một mô hình khôi phục dấu ở bước hậu xử lý. Ngược lại, nếu cả hai đều cao thì mô hình đọc sai mặt chữ, và hậu xử lý dấu không giúp được gì. Ví dụ, với văn bản chuẩn “tôi đi học” và dự đoán “toi di hoc”, CER là $0{,}3$ (3 lỗi trên 10 ký tự) nhưng $\CER_{\text{nd}} = 0$, nên $\mathrm{DES} = 1$: toàn bộ lỗi là lỗi dấu. Phép $\max(0,\cdot)$ xử lý trường hợp hiếm $\CER_{\text{nd}} > \CER$ do căn chỉnh khác nhau giữa hai chuỗi. Ở mức toàn tập, $\CER_{\text{nd}}$ được tổng hợp có trọng số theo độ dài văn bản chuẩn, cùng cách với CER mức kho (Mục~\ref{sec:micro-macro}).
+
+\subsection{Tỉ lệ lỗi âm tiết}
+\label{sec:wer}
+
+Tỉ lệ lỗi từ (WER) được tính tương tự CER nhưng trên chuỗi token:
+\begin{equation}
+  \WER = \frac{S_w + I_w + D_w}{N_w}.
+  \label{eq:wer}
+\end{equation}
+Như đã phân tích ở Mục~\ref{sec:tiengviet}, “từ” trong tiếng Việt có thể hiểu là âm tiết hoặc từ ghép. Khoá luận \textbf{chốt token hoá ở mức âm tiết}: bỏ dấu câu rồi tách theo khoảng trắng. Lý do: (i) không phụ thuộc bộ tách từ, nên số đo tái lập được và so sánh được giữa các nghiên cứu; (ii) văn bản chuẩn không có nhãn ranh giới từ ghép. Hệ quả là con số này thực chất là \textbf{tỉ lệ lỗi âm tiết} (\eng{Syllable Error Rate}) và thường thấp hơn WER tính trên từ ghép, vì một từ ghép hai âm tiết sai một âm tiết chỉ tính nửa lỗi; khi trích dẫn phải ghi rõ “WER mức âm tiết”. Ví dụ, “hoc sinh” so với “học sinh” có WER bằng $0{,}5$. Lưu ý thêm rằng WER mức âm tiết nhạy với lỗi dấu hơn CER: một dấu sai làm sai một ký tự trong CER nhưng sai cả một âm tiết trong WER.
+
+\subsection{Khoảng cách chỉnh sửa chuẩn hoá và tỉ lệ khớp tuyệt đối}
+
+Để có một độ đo luôn nằm trong đoạn $[0,1]$, các cuộc thi đọc chữ như ICDAR 2017 RCTW~\cite{shi2017rctw} dùng khoảng cách chỉnh sửa chuẩn hoá (NED), chia cho độ dài lớn hơn giữa hai chuỗi:
+\begin{equation}
+  \NED = \frac{d_{\mathrm{L}}(\hat y, y)}{\max(|\hat y|, |y|)}, \qquad \mathrm{Acc}_{\NED} = 1 - \overline{\NED}.
+  \label{eq:ned}
+\end{equation}
+Vì mẫu số tăng theo độ dài dự đoán, một câu trả lời bịa rất dài không đẩy NED vượt quá 1, nên giá trị trung bình của NED không bị một vài mẫu cá biệt chi phối như CER. Bên cạnh đó, \textbf{tỉ lệ khớp tuyệt đối} (\eng{Exact Match}) là tỉ lệ mẫu có dự đoán trùng khít văn bản chuẩn sau chuẩn hoá. Với trang viết dài hàng trăm ký tự, độ đo này thường rất thấp và chủ yếu có ý nghĩa với văn bản ngắn.
+
+\subsection{Tổng hợp mức kho ngữ liệu và mức trung bình mẫu}
+\label{sec:micro-macro}
+
+Có hai cách tổng hợp CER trên cả tập:
+\begin{itemize}
+  \item \textbf{Mức trung bình mẫu} (\eng{macro}): $\overline{\CER} = \frac{1}{N}\sum_i \CER_i$. Mỗi mẫu có trọng số như nhau, bất kể dài ngắn.
+  \item \textbf{Mức kho ngữ liệu} (\eng{micro}, \eng{corpus}): công thức~\eqref{eq:cer-corpus}, tổng số lỗi chia tổng số ký tự chuẩn. Mỗi \emph{ký tự} có trọng số như nhau.
+\end{itemize}
+Hai cách có thể cho kết quả rất khác nhau khi độ dài mẫu chênh lệch. Ví dụ, một mẫu dài 1 ký tự đọc sai hoàn toàn ($\CER = 1$) và một mẫu dài 100 ký tự sai 1 ký tự ($\CER = 0{,}01$) cho CER trung bình mẫu là $0{,}505$ nhưng CER mức kho chỉ là $2/101 \approx 0{,}02$. CER mức kho phản ánh đúng hơn tỉ lệ ký tự bị sai khi dùng hệ thống trên thực tế, nên được dùng làm \textbf{số chính để báo cáo}; CER trung bình mẫu cùng trung vị, độ lệch chuẩn và phân vị 90 được báo cáo kèm để thấy phân bố và các mẫu ngoại lai.
+
+\subsection{Phân loại dạng thất bại}
+\label{sec:failure}
+
+Các độ đo trên cho biết \emph{mức độ} sai, nhưng không cho biết \emph{kiểu} sai. Khoá luận phân loại tự động mỗi dự đoán vào một trong các dạng ở Bảng~\ref{tab:failure}, xét theo thứ tự từ trên xuống; mỗi dạng tương ứng với một cơ chế lỗi đã phân tích ở Mục~\ref{sec:vlm-read} và~\ref{sec:vlm-limit}.
+
+\begin{table}[htbp]
+\centering
+\caption{Các dạng thất bại và điều kiện phân loại}
+\label{tab:failure}
+\small
+\begin{tabularx}{\textwidth}{@{}p{2.4cm}Xp{4.6cm}@{}}
+\toprule
+\textbf{Dạng} & \textbf{Điều kiện} & \textbf{Ý nghĩa}\\
+\midrule
+Lỗi API & Yêu cầu thất bại sau khi hết số lần thử lại & Lỗi hạ tầng, không phải lỗi nhận dạng\\
+Rỗng & Dự đoán rỗng & Mô hình không trả nội dung\\
+Từ chối & Dự đoán ngắn và khớp mẫu câu từ chối (“tôi không thể\ldots”, “xin lỗi\ldots”) & Hành vi do tinh chỉnh chỉ dẫn\\
+Ảo giác & Dự đoán dài hơn 1,5 lần văn bản chuẩn \textbf{và} $\CER > 0{,}5$ & Bịa thêm nội dung hoặc vòng lặp\\
+Cắt cụt & Dự đoán ngắn hơn 0,6 lần văn bản chuẩn & Bỏ sót phần lớn nội dung (bỏ dòng)\\
+Bình thường & Các trường hợp còn lại & Lỗi nhận dạng thông thường, nếu có\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Các ngưỡng trên là quy tắc kinh nghiệm để phân loại thô, đủ để thấy xu hướng lỗi của từng mô hình; muốn chính xác hơn cần gán nhãn thủ công một tập mẫu rồi hiệu chỉnh lại ngưỡng. Điểm quan trọng nhất của bước này là tách được \textbf{lỗi API} khỏi lỗi nhận dạng: nếu một ảnh không nhận được kết quả vì hết hạn mức mà lại bị tính như dự đoán rỗng ($\CER = 1$), CER tổng hợp sẽ bị đội lên một cách giả tạo.
+
+\subsection{Độ đo tốc độ và chi phí}
+\label{sec:cost}
+
+\textbf{Độ trễ} (\eng{latency}) là thời gian từ lúc gửi tới lúc nhận xong một yêu cầu, không tính thời gian chờ hạn mức. Vì phân phối độ trễ thường lệch phải mạnh, khoá luận báo cáo trung vị (p50) và các phân vị cao (p95, p99) thay vì chỉ báo cáo giá trị trung bình. \textbf{Thông lượng} thực tế (số yêu cầu mỗi phút theo đồng hồ thực) bị chi phối bởi hạn mức API hơn là bởi mô hình, nên chỉ mang tính tham khảo; so sánh tốc độ giữa các mô hình phải dựa vào phân vị độ trễ.
+
+\textbf{Chi phí} của một yêu cầu được quy đổi từ số token theo bảng giá của nhà cung cấp:
+\begin{equation}
+  C = \frac{n_{\text{in}}}{10^6}\,\pi_{\text{in}} + \frac{n_{\text{out}} + n_{\text{think}}}{10^6}\,\pi_{\text{out}},
+  \label{eq:cost}
+\end{equation}
+trong đó $n_{\text{in}}$ là số token đầu vào (gồm cả token thị giác, Mục~\ref{sec:vlm-res}), $n_{\text{out}}$ là số token câu trả lời, $n_{\text{think}}$ là số token suy nghĩ (Mục~\ref{sec:reasoning}), và $\pi_{\text{in}}, \pi_{\text{out}}$ là giá cho một triệu token đầu vào và đầu ra. Tỉ lệ $n_{\text{think}} / (n_{\text{out}} + n_{\text{think}})$ cho biết phần tiền đầu ra dành cho suy nghĩ. Với chiến lược cắt dòng, chi phí của một trang là tổng chi phí của mọi dòng cộng chi phí phát hiện dòng; khoá luận báo cáo tách riêng hai phần này, vì chi phí phát hiện tính theo giá của mô hình phát hiện và chỉ phát sinh một lần rồi được dùng lại cho mọi mô hình nhận dạng. Độ trễ cộng dồn các dòng phản ánh \emph{lượng tính toán} chứ không phản ánh thời gian chờ thực tế, vì các dòng được gửi song song.
+
+% ---------------------------------------------------------------------
+\section{Đánh giá độ bền vững theo chất lượng ảnh}
+\label{sec:robust}
+% ---------------------------------------------------------------------
+
+Một hệ thống OCR hữu ích phải chịu được ảnh chất lượng kém. Khoá luận đánh giá độ bền vững ở hai tầng.
+
+\paragraph{Tầng thứ nhất -- phân nhóm ảnh thật theo chất lượng,} không tốn thêm yêu cầu API. Bốn thuộc tính được đo trực tiếp trên ảnh xám $g$:
+\begin{itemize}
+  \item \textbf{Độ nét:} phương sai của ảnh sau phép lọc Laplace, $\mathrm{Var}(\nabla^2 g)$, một độ đo tiêu điểm kinh điển~\cite{pechpacheco2000}; giá trị thấp nghĩa là ảnh mờ, vì ảnh mờ có ít cạnh sắc nên đáp ứng của bộ lọc đạo hàm bậc hai ít biến thiên. Với nhân Laplace rời rạc bốn lân cận, $\nabla^2 g(u,v) = g(u{+}1,v) + g(u{-}1,v) + g(u,v{+}1) + g(u,v{-}1) - 4g(u,v)$.
+  \item \textbf{Độ sáng:} giá trị trung bình của $g$; thấp nghĩa là thiếu sáng.
+  \item \textbf{Độ tương phản:} độ lệch chuẩn của $g$; thấp nghĩa là ảnh bạc màu hoặc quét kém.
+  \item \textbf{Độ phân giải:} số điểm ảnh $H\times W$.
+\end{itemize}
+Ảnh được chia thành ba nhóm thấp -- trung bình -- cao theo \textbf{phân vị của chính tập dữ liệu} chứ không theo ngưỡng cố định, rồi tính CER cho từng nhóm. Cách chia theo phân vị đảm bảo mỗi nhóm có số mẫu tương đương và không phụ thuộc vào các ngưỡng đặt tuỳ ý. Với tập dữ liệu mà mọi ảnh cùng kích thước $448\times448$, chiều độ phân giải không phân biệt được các ảnh, nên phân tích tập trung vào ba thuộc tính còn lại. Cũng cần lưu ý rằng tập thực nghiệm đã loại sẵn ảnh mờ, ảnh thiếu tương phản và ảnh quá tối hoặc quá sáng (Mục~\ref{sec:phamvi}), nên nhóm “thấp” ở tầng này vẫn là ảnh đạt chuẩn; tầng thứ nhất đo độ nhạy của mô hình \emph{trong} dải chất lượng tốt, còn tác động của ảnh thực sự kém được đo ở tầng thứ hai.
+
+\paragraph{Tầng thứ hai -- làm suy giảm ảnh có kiểm soát,} theo tinh thần của các bộ đánh giá độ bền vững với nhiễu thông dụng~\cite{hendrycks2019}. Từ mỗi ảnh gốc, sinh ra các biến thể: làm mờ Gauss, xoay nghiêng vài độ, giảm sáng và giảm tương phản, thu nhỏ rồi phóng to lại (mất độ phân giải), và nén JPEG chất lượng thấp. So sánh CER của cùng một mô hình trên ảnh gốc và trên từng biến thể cho biết mô hình nhạy với loại suy giảm nào nhất. Theo phân tích ở Mục~\ref{sec:vlm-res}, các suy giảm làm mất chi tiết nhỏ (mờ, giảm độ phân giải, nén mạnh) được dự đoán sẽ ảnh hưởng trước hết tới dấu thanh, tức làm tăng DES. Mỗi biến thể nhân số yêu cầu API lên, nên tầng này chỉ chạy trên tập con nhỏ.
+
+% ---------------------------------------------------------------------
+\section{Hạn mức API và ảnh hưởng tới thiết kế thực nghiệm}
+\label{sec:api}
+% ---------------------------------------------------------------------
+
+Khác với mô hình chạy cục bộ như PaddleOCR, VLM dùng qua API bị giới hạn bởi hạn mức (\eng{rate limit}) của nhà cung cấp, thường gồm: số yêu cầu mỗi phút (RPM), số token mỗi phút và số yêu cầu mỗi ngày (RPD). Hạn mức thường được tính theo từng dự án và từng mô hình, nên hai mô hình khác nhau trên cùng một khoá có hạn mức độc lập, còn nhiều khoá thuộc cùng một dự án có thể chia sẻ chung hạn mức. Khi vượt hạn mức, máy chủ trả mã lỗi HTTP 429, kèm thông tin cho biết loại hạn mức bị chạm và thời gian nên chờ.
+
+Các khái niệm liên quan tới thiết kế thực nghiệm:
+\begin{itemize}
+  \item \textbf{Cửa sổ trượt:} để tuân thủ RPM, bộ gửi yêu cầu đếm số yêu cầu đã gửi trong 60 giây gần nhất cho mỗi cặp (khoá, mô hình), và chỉ gửi thêm khi con số này còn dưới hạn mức, đúng như ràng buộc~\eqref{eq:rpm}. Với $K$ khoá, $M$ mô hình và hạn mức $r$ mỗi cặp, thông lượng lý thuyết tối đa là $K \cdot M \cdot r$ yêu cầu mỗi phút.
+  \item \textbf{Phân biệt lỗi tạm thời và lỗi kéo dài:} hết hạn mức phút là lỗi tạm thời, chỉ cần chờ rồi thử lại; hết hạn mức ngày thì phải chờ tới khi hạn mức được đặt lại, thử lại liên tục là vô ích. Lỗi máy chủ (5xx) và hết thời gian chờ là lỗi có thể thử lại vài lần. Lỗi không có quyền truy cập (403) hoặc không tìm thấy mô hình (404) là lỗi của \emph{cặp} (khoá, mô hình) chứ không phải lỗi của ảnh, nên cách xử lý đúng là đổi sang khoá khác chứ không đánh dấu ảnh là thất bại.
+  \item \textbf{Điều chỉnh tốc độ thích nghi:} khi hạn mức thực tế thấp hơn hạn mức danh nghĩa, có thể dùng cơ chế tăng cộng -- giảm nhân (\eng{Additive Increase, Multiplicative Decrease} -- AIMD), vốn được dùng trong điều khiển tắc nghẽn mạng: giảm một nửa tốc độ khi gặp lỗi 429, tăng dần từng bước khi chạy ổn định.
+  \item \textbf{Lỗi hạ tầng không được tính là lỗi mô hình:} một mẫu thất bại vì hạ tầng phải được đánh dấu để chạy lại, không được đưa vào tổng hợp độ đo như một dự đoán sai (Mục~\ref{sec:failure}). Với chiến lược cắt dòng, điều này còn chặt hơn: một trang chỉ được ghép kết quả khi \emph{mọi} dòng đều đã nhận dạng thành công; nếu ghép khi còn thiếu dòng, các dòng thiếu sẽ bị tính là lỗi xoá và làm CER tăng vì lý do hạ tầng --- một dạng sai số lan truyền~\eqref{eq:error-prop} không liên quan tới mô hình.
+  \item \textbf{Tập so sánh chung:} vì các mô hình có hạn mức và độ trễ khác nhau, sau cùng một khoảng thời gian chúng có thể đã xử lý những tập ảnh khác nhau. So sánh công bằng đòi hỏi báo cáo trên giao các tập ảnh đã xử lý thành công, như công thức~\eqref{eq:common}.
+\end{itemize}
+Những yếu tố này không phải chi tiết cài đặt thuần tuý; chúng quyết định trực tiếp tính đúng đắn của số liệu. Chương 3 trình bày cách khoá luận hiện thực chúng.
+
+% ---------------------------------------------------------------------
+\section{Các nghiên cứu liên quan}
+\label{sec:related}
+% ---------------------------------------------------------------------
+
+\subsection{Đánh giá năng lực đọc chữ của VLM}
+
+Liu và cộng sự~\cite{liu2024ocrbench} xây dựng OCRBench, đánh giá nhiều mô hình đa phương thức lớn trên các tác vụ nhận dạng văn bản, trả lời câu hỏi dựa trên chữ trong ảnh, hiểu tài liệu và nhận dạng chữ viết tay. Kết quả cho thấy các mô hình đạt kết quả tốt với chữ in phổ biến nhưng kém rõ rệt với chữ viết tay, với văn bản không mang nghĩa từ điển và với các ngôn ngữ ngoài tiếng Anh; các tác giả cũng ghi nhận mô hình có xu hướng dựa vào ngữ nghĩa để “đoán” thay vì đọc đúng từng ký tự --- đúng với cơ chế tiên nghiệm ngôn ngữ đã phân tích ở~\eqref{eq:poe}. Tuy nhiên, OCRBench không có chữ viết tay tiếng Việt và phần lớn đánh giá ở mức từ hoặc câu ngắn, không phải trang dài nhiều dòng.
+
+\subsection{Kỹ thuật tăng độ phân giải cho VLM}
+
+Dòng LLaVA~\cite{liu2023llava,liu2024llava15,liu2024llavanext}, Monkey~\cite{li2024monkey} và InternVL~\cite{chen2024internvl15} cho thấy việc chia ảnh độ phân giải cao thành nhiều ô và mã hoá riêng từng ô, kèm một bản thu nhỏ toàn cảnh, cải thiện đáng kể các tác vụ cần chi tiết nhỏ như đọc chữ và hiểu tài liệu. Các công trình này thay đổi kiến trúc và huấn luyện lại mô hình. Khoá luận khảo sát một phiên bản ở phía người dùng của ý tưởng này --- ghép ảnh toàn trang với các dải phóng to trong cùng một yêu cầu --- áp dụng được cho mô hình đóng mà không cần can thiệp vào kiến trúc.
+
+\subsection{Nhận dạng chữ viết tay mức trang}
+
+DAN~\cite{coquenet2023dan} và các công trình trước đó~\cite{bluche2016} cho thấy mô hình có thể nhận dạng cả trang mà không cần phân đoạn dòng tường minh, và nhận dạng mức trang có thể đạt độ chính xác tương đương hoặc tốt hơn quy trình phân đoạn -- nhận dạng hai bước nhờ tránh được sai số lan truyền từ bước phân đoạn. Kết quả này là một lý do để khoá luận kiểm chứng lại câu hỏi “có nên cắt dòng không” với VLM.
+
+\subsection{Hệ thống OCR chuyên biệt và nhận dạng chữ viết tay tiếng Việt}
+
+Như đã trình bày ở Mục~\ref{sec:ocr2stage}, các hệ thống OCR chuyên biệt như PaddleOCR~\cite{du2020ppocr,li2022ppocrv3,cui2025paddleocr3} và các nghiên cứu HTR tiếng Việt~\cite{nguyen2022uithwdb,vietocr} chủ yếu làm việc theo kiến trúc hai giai đoạn mức dòng, đòi hỏi dữ liệu gán nhãn và bước phát hiện dòng. Bộ dữ liệu \nolinkurl{5CD-AI/Viet-Handwriting-flash2}~\cite{viethandwriting} cung cấp ảnh mức trang với văn bản chuẩn nhiều dòng, phù hợp để đánh giá nhận dạng mức trang, nhưng chưa có công trình nào công bố kết quả đánh giá VLM một cách hệ thống trên bộ dữ liệu này.
+
+\subsection{Định vị khoá luận}
+
+Bảng~\ref{tab:related} tổng hợp so sánh khoá luận với các hướng nghiên cứu liên quan.
+
+\begin{table}[htbp]
+\centering
+\caption{So sánh khoá luận với các nghiên cứu liên quan}
+\label{tab:related}
+\small
+\begin{tabularx}{\textwidth}{@{}p{3.4cm}*{5}{>{\centering\arraybackslash}X}@{}}
+\toprule
+\textbf{Tiêu chí} & \textbf{OCR hai giai đoạn~\cite{du2020ppocr}} & \textbf{HTR tiếng Việt~\cite{nguyen2022uithwdb,vietocr}} & \textbf{HTR mức trang~\cite{coquenet2023dan}} & \textbf{Đánh giá VLM~\cite{liu2024ocrbench}} & \textbf{Khoá luận}\\
+\midrule
+Chữ viết tay tiếng Việt & Hạn chế & Có & Không & Không & Có\\
+Nhận dạng mức trang & Qua phát hiện & Không & Có & Hạn chế & Có\\
+Không cần huấn luyện & Không & Không & Không & Có & Có\\
+Tách lỗi dấu thanh & Không & Không & Không & Không & Có\\
+So sánh chiến lược đầu vào & Không & Không & Một phần & Không & Có (3)\\
+Báo cáo chi phí, độ trễ & Tốc độ & Không & Không & Không & Có\\
+Xử lý hạn mức API & --- & --- & --- & Không nêu & Có\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Tóm lại, khoá luận kế thừa các nền tảng lý thuyết về OCR (phát hiện DB, nhận dạng CTC, bộ giải mã chú ý, nhận dạng mức trang), về VLM (bộ mã hoá đối sánh, bộ kết nối, chia ô độ phân giải cao, định vị, suy luận nội tại) và về đánh giá OCR (CER, WER, NED), đồng thời bổ sung: (i) bộ độ đo tách lỗi dấu thanh cho tiếng Việt; (ii) so sánh trực tiếp ba chiến lược đưa ảnh vào VLM, trong đó có một chiến lược tái hiện kiến trúc hai giai đoạn của OCR chuyên biệt; (iii) quy trình đánh giá chịu được ràng buộc hạn mức API và đảm bảo so sánh công bằng.
+
+% ---------------------------------------------------------------------
+\section{Kết chương}
+\label{sec:c2-summary}
+% ---------------------------------------------------------------------
+
+Chương~\ref{chap:theory} đã trình bày các kiến thức nền tảng cho khoá luận theo trình tự phát triển của lĩnh vực. Về bài toán, chữ viết tay tiếng Việt khó ở cả hai phía: biến thiên nét chữ chung của mọi chữ viết tay, và hệ thống dấu thanh, dấu phụ dày đặc mang nghĩa, nằm ở những nét rất nhỏ. Về phương pháp, các hệ thống OCR chuyên biệt như PaddleOCR giải bài toán bằng hai giai đoạn --- phát hiện vùng chữ bằng phân đoạn khả vi (DB) và nhận dạng dòng bằng CRNN/SVTR với hàm mất mát CTC --- cho tốc độ cao và vị trí rõ ràng, nhưng chịu sai số lan truyền và chỉ có ngữ cảnh trong một dòng. Các mô hình mã hoá--giải mã (TrOCR) và OCR không trung gian (Donut, DAN) chuyển OCR thành bài toán sinh chuỗi có điều kiện, mở đường cho nhận dạng mức trang. VLM là bước tiếp theo tự nhiên: một bộ mã hoá thị giác được huấn luyện đối sánh và trên dữ liệu giàu chữ, một bộ kết nối đưa ảnh thành token thị giác, và một mô hình ngôn ngữ lớn vừa “nhìn” vào vùng ảnh cần đọc qua cơ chế chú ý, vừa dùng tri thức ngôn ngữ để đoán chữ khó. Chính sự kết hợp này giải thích cả điểm mạnh (đọc chữ viết tháu nhờ ngữ cảnh) lẫn điểm yếu đặc trưng của VLM (ảo giác, sửa hộ, bỏ dòng, lặp dòng, mất dấu thanh do nén token).
+
+Về cách sử dụng, câu lệnh, chỉ dẫn hệ thống và chiến lược xử lý ảnh đầu vào --- toàn trang, cắt dòng, ghép đa tỉ lệ --- là những biến số có thể điều chỉnh, mỗi biến số kèm những đánh đổi riêng giữa độ chính xác, chi phí và độ trễ. Về đánh giá, bộ độ đo gồm CER mức kho, CER không dấu và tỉ lệ lỗi do dấu, WER mức âm tiết, NED và phân loại dạng thất bại, cùng với các độ đo tốc độ, chi phí và độ bền vững, cho phép trả lời các câu hỏi nghiên cứu đã đặt ra ở Chương~\ref{chap:intro}. Chương 3 sẽ trình bày cách hiện thực các nội dung này thành một hệ thống đánh giá hoàn chỉnh.

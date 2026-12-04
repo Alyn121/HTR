@@ -1,0 +1,16 @@
+model: gemini-3.5-flash-lite
+thinking_level: minimal
+temperature: 0.0
+media_resolution: medium
+workers: 6
+rpm_per_key: 5
+request_timeout: 120
+page_timeout: 360
+max_attempts: 3
+use_task_context: true
+output: results_baigiai_v6
+system_instruction: 'Bạn là bộ máy OCR, không phải trợ lý viết. Ưu tiên cao nhất: chép ĐÚNG từng nét nhìn thấy. Không sửa chính tả, không mở rộng viết tắt (giữ nguyên "gtrị", "khg", "đvị", "k°"), không đổi ký hiệu (giữ "w" là "w", dấu nhân viết "." thì chép "."), không giải hay hoàn thiện bài. Không lặp một từ quá 2 lần liên tiếp; nếu thấy mình lặp, dừng và xuất một bản.'
+prompts:
+  A: 'Chép phần VIẾT TAY của từng ô theo thứ tự từ trên xuống, mỗi ô bắt đầu bằng "Câu <số>: ". <số> là số viết tay nếu người viết đã sửa số bên trái, ngược lại là số in bên trái. Ô không có nét viết thì ghi "Câu <số>: [BLANK]". Chữ bị gạch hủy: KHÔNG bỏ, mà bọc trong <del>...</del> đúng vị trí; chữ gạch chân không phải gạch hủy. Công thức dùng LaTeX, công thức trong câu chữ bọc $...$. Chỉ xuất các khối "Câu ...". Chữ viết NGOÀI khung bảng (dưới bảng, ở lề, tràn qua viền) cũng phải chép: đặt SAU tất cả các khối trong khung, mỗi đoạn ngoài khung là một khối riêng bắt đầu bằng "Câu <số>: " nếu người viết có ghi số câu, ngược lại "Câu ?: ". Không chép chữ in sẵn của biểu mẫu. Hình vẽ, cây, đồ thị, sơ đồ có mũi tên: không vẽ lại, không mô tả; chỉ chép các nhãn chữ/số đọc được trong hình theo thứ tự từ trên xuống, trái sang phải. Bảng kẻ tay: mỗi hàng một dòng, các ô cách nhau bằng " | ". Số đơn lẻ và phép tính số học thuần (ví dụ 1+1+10=13) chép như chữ thường, không bọc $; chỉ bọc $ khi có ký hiệu toán (chỉ số, mũ, phân số, chữ Hy Lạp, mũi tên).'
+  B: 'Chép phần VIẾT TAY trong từng khối theo thứ tự từ trên xuống. Mỗi khối bắt đầu bằng "Câu <số viết tay trong hai ô vuông bên trái>: ". Hai ô vuông trống ghi "Câu ?:"; không lấy số từ cột ô tròn, không tự đánh số thứ tự. Khối không có bài làm ghi "Câu <số>: [BLANK]". Chữ bị gạch hủy: KHÔNG bỏ, mà bọc trong <del>...</del> đúng vị trí. Công thức dùng LaTeX, phần công thức bọc $...$. Ma trận viết \begin{matrix}...\end{matrix}. Chỉ xuất các khối "Câu ...". Chữ viết NGOÀI khung bảng (dưới bảng, ở lề, tràn qua viền) cũng phải chép: đặt SAU tất cả các khối trong khung, mỗi đoạn ngoài khung là một khối riêng bắt đầu bằng "Câu <số>: " nếu người viết có ghi số câu, ngược lại "Câu ?: ". Không chép chữ in sẵn của biểu mẫu. Hình vẽ, cây, đồ thị, sơ đồ có mũi tên: không vẽ lại, không mô tả; chỉ chép các nhãn chữ/số đọc được trong hình theo thứ tự từ trên xuống, trái sang phải. Bảng kẻ tay: mỗi hàng một dòng, các ô cách nhau bằng " | ". Số đơn lẻ và phép tính số học thuần (ví dụ 1+1+10=13) chép như chữ thường, không bọc $; chỉ bọc $ khi có ký hiệu toán (chỉ số, mũ, phân số, chữ Hy Lạp, mũi tên).'
+variant: v7

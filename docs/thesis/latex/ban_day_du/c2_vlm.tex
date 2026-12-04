@@ -1,0 +1,312 @@
+% ---------------------------------------------------------------------
+\section{Mô hình ngôn ngữ lớn}
+\label{sec:llm}
+% ---------------------------------------------------------------------
+
+VLM được xây dựng quanh một mô hình ngôn ngữ lớn (LLM). Để hiểu vì sao VLM đọc chữ được và vì sao nó mắc những lỗi đặc trưng, trước hết cần hiểu LLM được huấn luyện và sinh văn bản như thế nào.
+
+\subsection{Mô hình hoá ngôn ngữ tự hồi quy}
+
+Một mô hình ngôn ngữ gán xác suất cho chuỗi token $a = (a_1,\dots,a_L)$ bằng quy tắc dây chuyền:
+\begin{equation}
+  p_\theta(a) = \prod_{t=1}^{L} p_\theta(a_t \mid a_{<t}).
+  \label{eq:lm}
+\end{equation}
+Các LLM hiện đại hiện thực~\eqref{eq:lm} bằng một chồng khối Transformer chỉ có bộ giải mã (\eng{decoder-only}) với mặt nạ nhân quả (Mục~\ref{sec:transformer}), và được huấn luyện để dự đoán token tiếp theo trên kho văn bản khổng lồ, tức cực tiểu hoá log-hợp lý âm
+\begin{equation}
+  \mathcal{L}_{\text{LM}}(\theta) = -\frac{1}{L}\sum_{t=1}^{L} \log p_\theta(a_t \mid a_{<t}),
+  \qquad
+  \mathrm{PPL} = \exp\big(\mathcal{L}_{\text{LM}}\big),
+  \label{eq:lm-loss}
+\end{equation}
+trong đó độ bối rối (\eng{perplexity}) PPL đo mức “ngạc nhiên” trung bình của mô hình trước văn bản thật. Mục tiêu nghe đơn giản này, khi áp dụng với mô hình hàng tỉ tham số và dữ liệu hàng nghìn tỉ token~\cite{radford2019gpt2,brown2020gpt3}, buộc mô hình phải học chính tả, ngữ pháp, kiến thức thế giới và cả khả năng suy luận, vì đó là những gì cần thiết để đoán đúng token tiếp theo.
+
+Với OCR, điều quan trọng cần nhớ là: \textbf{LLM đã học một phân phối tiên nghiệm rất mạnh $p(a)$ về văn bản ``hợp lý''}. Với tiếng Việt, mô hình biết âm tiết nào hợp lệ, cụm từ nào hay đi cùng nhau, câu thơ lục bát có nhịp ra sao. Tri thức này chính là thành phần $p(y)$ trong mô hình kênh nhiễu ở Mục~\ref{sec:htr}, nhưng ở quy mô và chất lượng vượt xa mọi mô hình ngôn ngữ $n$-gram gắn vào bộ giải mã CTC.
+
+\subsection{Tinh chỉnh theo chỉ dẫn và học từ phản hồi}
+\label{sec:instruct}
+
+Một mô hình chỉ được tiền huấn luyện sẽ “viết tiếp” văn bản chứ không “làm theo yêu cầu”. Để biến nó thành trợ lý, người ta tiếp tục huấn luyện qua hai giai đoạn~\cite{ouyang2022instructgpt}:
+\begin{enumerate}
+  \item \textbf{Tinh chỉnh có giám sát theo chỉ dẫn} (\eng{instruction tuning}): huấn luyện trên các cặp (chỉ dẫn $x$, câu trả lời mẫu $a$), với mất mát chỉ tính trên phần trả lời: $-\sum_t \log p_\theta(a_t \mid x, a_{<t})$.
+  \item \textbf{Học tăng cường từ phản hồi của con người} (RLHF): huấn luyện một mô hình thưởng $r(x,a)$ từ các so sánh ưu tiên của con người, rồi tối ưu chính sách $\pi_\theta$ để tăng phần thưởng nhưng không lệch quá xa mô hình tham chiếu $\pi_{\text{ref}}$:
+  \begin{equation}
+    \max_{\theta}\; \mathbb{E}_{x,\; a\sim\pi_\theta(\cdot\mid x)}\big[r(x,a)\big] \;-\; \beta\, \mathrm{KL}\big(\pi_\theta(\cdot\mid x)\,\big\|\,\pi_{\text{ref}}(\cdot\mid x)\big).
+    \label{eq:rlhf}
+  \end{equation}
+\end{enumerate}
+
+Hai giai đoạn này có hệ quả hai mặt với OCR. Mặt tích cực: mô hình hiểu và làm theo các yêu cầu như “chỉ trả về văn bản, giữ nguyên xuống dòng”. Mặt tiêu cực: mô hình được thưởng vì “hữu ích” và “trình bày đẹp”, nên có xu hướng thêm lời dẫn, bọc kết quả trong markdown, \emph{sửa lỗi chính tả của người viết}, hoặc từ chối khi ảnh khó đọc --- những hành vi đều bị tính là lỗi trong bài toán chép lại trung thực. Đây là lý do chỉ dẫn hệ thống ở Mục~\ref{sec:prompting} phải cấm tường minh các hành vi này.
+
+\subsection{Giải mã và tính ngẫu nhiên}
+\label{sec:decoding}
+
+Khi sinh văn bản, ở mỗi bước mô hình cho ra véc-tơ logit $\mathbf{z}_t$ trên toàn bộ từ vựng. Token tiếp theo được chọn theo một chiến lược giải mã:
+\begin{itemize}
+  \item \textbf{Tham lam:} chọn $a_t = \arg\max_v z_{t,v}$.
+  \item \textbf{Lấy mẫu với nhiệt độ $\tau$:} lấy mẫu từ $p(v) \propto \exp(z_{t,v}/\tau)$; $\tau \to 0$ tiến về giải mã tham lam, $\tau$ lớn làm phân phối phẳng hơn và đầu ra đa dạng hơn.
+  \item \textbf{Lấy mẫu top-$k$ và top-$p$} (nucleus~\cite{holtzman2020}): chỉ lấy mẫu trong $k$ token xác suất cao nhất, hoặc trong tập nhỏ nhất $\mathcal{V}_p$ thoả $\sum_{v\in\mathcal{V}_p} p(v) \ge p$.
+\end{itemize}
+
+Với OCR, mục tiêu là \emph{một} đáp án đúng chứ không phải sự đa dạng, nên nhiệt độ thấp là hợp lý. Tuy nhiên, Holtzman và cộng sự~\cite{holtzman2020} chỉ ra rằng giải mã tham lam hoặc tìm kiếm chùm với mô hình ngôn ngữ dễ rơi vào \emph{thoái hoá lặp}: một khi đã sinh ra một cụm, xác suất sinh lại chính cụm đó tăng lên, tạo vòng lặp. Với OCR trang dài, đây là cơ chế của lỗi lặp dòng. Ngoài ra, các API thương mại thường không đảm bảo tính tất định tuyệt đối ngay cả khi nhiệt độ bằng 0, nên hai lần gọi cùng ảnh có thể cho hai kết quả hơi khác nhau; đây là một nguồn biến thiên mà quy trình đánh giá cần lưu ý.
+
+\subsection{Học trong ngữ cảnh, chuỗi suy luận và mô hình suy luận}
+\label{sec:reasoning}
+
+LLM đủ lớn có khả năng \emph{học trong ngữ cảnh}: chỉ cần mô tả nhiệm vụ (không mẫu, \eng{zero-shot}) hoặc kèm vài ví dụ (ít mẫu, \eng{few-shot}) trong câu lệnh là mô hình thực hiện được mà không cần cập nhật tham số~\cite{brown2020gpt3}. Kỹ thuật chuỗi suy luận (CoT)~\cite{wei2022cot,kojima2022} khuyến khích mô hình viết ra các bước trung gian trước khi trả lời, giúp cải thiện các nhiệm vụ nhiều bước.
+
+Gần đây, các \emph{mô hình suy luận} được huấn luyện bằng học tăng cường để tự sinh một chuỗi token suy nghĩ nội bộ dài trước khi đưa ra câu trả lời cuối~\cite{guo2025deepseekr1}. Nhiều VLM qua API, trong đó có các mô hình Gemini dùng trong khoá luận, hỗ trợ chế độ này và cho phép điều chỉnh mức độ suy luận. Suy luận thường cải thiện chất lượng ở các tác vụ khó, nhưng các token suy nghĩ \textbf{được tính tiền như token đầu ra} và làm tăng độ trễ. Với OCR --- một tác vụ chủ yếu là \emph{nhận thức} hơn là \emph{suy luận} --- câu hỏi đặt ra là phần chi phí tăng thêm có tương xứng với độ chính xác tăng thêm hay không. Vì vậy, khoá luận tách riêng số token suy nghĩ khỏi số token câu trả lời khi báo cáo chi phí (Mục~\ref{sec:cost}).
+
+% ---------------------------------------------------------------------
+\section{Mô hình ngôn ngữ thị giác lớn và cơ chế đọc chữ}
+\label{sec:vlm}
+% ---------------------------------------------------------------------
+
+\subsection{Kiến trúc tổng quát}
+
+Một VLM hiện đại thường gồm ba khối (Hình~\ref{fig:vlm-arch})~\cite{alayrac2022flamingo,liu2023llava}:
+\begin{enumerate}
+  \item \textbf{Bộ mã hoá thị giác} (\eng{vision encoder}): thường là một ViT được tiền huấn luyện bằng học đối sánh ảnh -- văn bản (CLIP~\cite{radford2021clip}, SigLIP~\cite{zhai2023siglip}), biến ảnh thành chuỗi véc-tơ đặc trưng $Z_v = (\mathbf{z}_1,\dots,\mathbf{z}_N)$.
+  \item \textbf{Bộ kết nối} (\eng{projector}, \eng{connector}): chiếu và (thường) nén $Z_v$ vào không gian nhúng của LLM, tạo ra $n$ \emph{token thị giác} $\mathbf{v} = (v_1,\dots,v_n)$.
+  \item \textbf{Mô hình ngôn ngữ lớn:} bộ giải mã Transformer tự hồi quy nhận chuỗi gồm token thị giác xen với token văn bản của chỉ dẫn hệ thống và câu lệnh, rồi sinh câu trả lời.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=1.0cm, fill=gray!8},
+  tok/.style={draw, minimum width=0.42cm, minimum height=0.42cm, inner sep=0pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}]
+\node[box, text width=1.8cm, minimum height=1.6cm] (img) {Ảnh trang\\$H\times W$};
+\node[box, text width=2.0cm, right=1.2cm of img] (patch) {Chia mảnh\\$P\times P$};
+\node[box, text width=2.3cm, right=1.2cm of patch] (enc) {Bộ mã hoá\\thị giác (ViT)};
+\node[box, text width=2.3cm, right=1.2cm of enc] (proj) {Bộ kết nối\\(chiếu + nén)};
+\draw[arr] (img) -- (patch);
+\draw[arr] (patch) -- node[above, font=\footnotesize]{$N$ mảnh} (enc);
+\draw[arr] (enc) -- node[above, font=\footnotesize]{$Z_v$} (proj);
+% chuỗi token
+\begin{scope}[shift={(0.2,-2.3)}]
+  \foreach \k in {0,...,5} \node[tok, fill=blue!20] at (\k*0.46,0) {};
+  \node[font=\footnotesize] at (1.15,-0.5) {token thị giác $v_1..v_n$};
+  \foreach \k in {0,...,5} \node[tok, fill=orange!25] at (3.2+\k*0.46,0) {};
+  \node[font=\footnotesize] at (4.35,-0.5) {chỉ dẫn + câu lệnh $q$};
+\end{scope}
+\node[box, text width=3.6cm, minimum height=1.2cm] (llm) at (10.2,-2.3) {Mô hình ngôn ngữ lớn\\(giải mã tự hồi quy)};
+\node[box, text width=3.2cm, below=0.7cm of llm] (out) {“Hôm nay em đi học\ldots”};
+\draw[arr] (proj.south) -- ++(0,-0.55) -| (1.35,-2.05);
+\draw[arr] (5.8,-2.3) -- (llm.west);
+\draw[arr] (llm) -- node[right, font=\footnotesize]{$a_1,a_2,\dots$} (out);
+\end{tikzpicture}
+\caption{Kiến trúc tổng quát của một mô hình ngôn ngữ thị giác lớn}
+\label{fig:vlm-arch}
+\end{figure}
+
+Gọi $\mathbf{q}$ là token của chỉ dẫn hệ thống và câu lệnh. Mô hình sinh câu trả lời $\mathbf{a} = (a_1,\dots,a_L)$ theo phân phối
+\begin{equation}
+  p_\theta(\mathbf{a}\mid \mathbf{v}, \mathbf{q}) = \prod_{t=1}^{L} p_\theta\big(a_t \mid \mathbf{v}, \mathbf{q}, a_{<t}\big).
+  \label{eq:vlm}
+\end{equation}
+So sánh với~\eqref{eq:seq2seq}, VLM chính là một mô hình mã hoá--giải mã cho OCR như TrOCR hay Donut, chỉ khác ở ba điểm: bộ giải mã là LLM đa năng thay vì mô hình ngôn ngữ nhỏ; nhiệm vụ được mô tả bằng câu lệnh $\mathbf{q}$ thay vì cố định; và đầu vào có thể gồm nhiều ảnh xen kẽ văn bản. Công thức~\eqref{eq:vlm} cũng cho thấy mỗi token đầu ra phụ thuộc vào \emph{toàn bộ} các token đã sinh trước đó: khi chép lại một trang dài, mô hình phải “nhớ” mình đang ở dòng thứ mấy chỉ thông qua chính văn bản đã sinh.
+
+Về cách ghép hai phương thức, có thể phân biệt hai hướng. \emph{Hợp nhất muộn} (dựa trên bộ chuyển đổi): lấy một bộ mã hoá ảnh và một LLM đã huấn luyện riêng rẽ, rồi huấn luyện bộ kết nối để nối chúng --- đây là cách của LLaVA, BLIP-2 và nhiều mô hình mở. \emph{Đa phương thức nguyên bản}: huấn luyện mô hình trên dữ liệu đan xen ảnh -- văn bản ngay từ khâu tiền huấn luyện, như họ Gemini~\cite{gemini2023}. Với mô hình thương mại, chi tiết kiến trúc thường không được công bố đầy đủ; khoá luận vì vậy coi chúng là “hộp đen” và chỉ dựa vào hành vi quan sát được qua API.
+
+\subsection{Bộ mã hoá thị giác và học đối sánh}
+\label{sec:clip}
+
+Bộ mã hoá thị giác của phần lớn VLM được tiền huấn luyện bằng học đối sánh trên hàng trăm triệu tới hàng tỉ cặp ảnh -- chú thích lấy từ Internet. CLIP~\cite{radford2021clip} huấn luyện đồng thời một bộ mã hoá ảnh $f$ và một bộ mã hoá văn bản $g$ sao cho, trong một lô $B$ cặp, véc-tơ của ảnh $i$ gần với véc-tơ của chú thích $i$ và xa các chú thích khác. Với $\mathbf{u}_i = f(I_i)/\|f(I_i)\|$, $\mathbf{w}_j = g(T_j)/\|g(T_j)\|$ và nhiệt độ học được $\tau$, mất mát đối sánh (InfoNCE) theo chiều ảnh $\to$ văn bản là
+\begin{equation}
+  \mathcal{L}_{I\to T} = -\frac{1}{B}\sum_{i=1}^{B} \log \frac{\exp(\mathbf{u}_i^{\top}\mathbf{w}_i/\tau)}{\sum_{j=1}^{B}\exp(\mathbf{u}_i^{\top}\mathbf{w}_j/\tau)},
+  \label{eq:clip}
+\end{equation}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{clip.pdf}
+\caption{CLIP: (1) tiền huấn luyện đối sánh giữa bộ mã hoá ảnh và bộ mã hoá văn bản; (2)--(3) dùng chú thích dạng văn bản để phân loại ảnh không mẫu\nguon{Radford và cộng sự~\cite{radford2021clip}}}
+\label{fig:clip}
+\end{figure}
+và mất mát tổng là trung bình của hai chiều $I\to T$ và $T\to I$ (Hình~\ref{fig:clip}, phần 1: ma trận tương đồng $B\times B$ với các cặp đúng nằm trên đường chéo). SigLIP~\cite{zhai2023siglip} thay softmax trên cả lô bằng mất mát sigmoid độc lập cho từng cặp, với nhãn $z_{ij} = 1$ nếu $i=j$ và $-1$ nếu ngược lại:
+\begin{equation}
+  \mathcal{L}_{\text{SigLIP}} = -\frac{1}{B}\sum_{i=1}^{B}\sum_{j=1}^{B} \log \operatorname{sigm}\!\big(z_{ij}\,(t\,\mathbf{u}_i^{\top}\mathbf{w}_j + b)\big),
+  \label{eq:siglip}
+\end{equation}
+với $t$, $b$ là tham số nhiệt độ và độ lệch học được; cách này không cần chuẩn hoá trên toàn lô nên mở rộng quy mô dễ hơn. Bộ mã hoá SigLIP được dùng trong nhiều VLM mở, trong đó có Gemma 3~\cite{gemma3}.
+
+\paragraph{Vì sao học đối sánh sinh ra năng lực đọc chữ?} Rất nhiều ảnh trên Internet chứa chữ (biển hiệu, áp phích, ảnh chụp màn hình, bìa sách, meme), và chú thích đi kèm thường nhắc lại chính chữ đó. Để ghép đúng ảnh với chú thích trong~\eqref{eq:clip}, bộ mã hoá buộc phải học cách “đọc” chữ trong ảnh. Radford và cộng sự~\cite{radford2021clip} ghi nhận CLIP có năng lực OCR không mẫu đáng kể trên các bộ dữ liệu chữ in; Goh và cộng sự~\cite{goh2021multimodal} còn tìm thấy trong CLIP những nơ-ron phản ứng với cả hình ảnh của một khái niệm lẫn \emph{chữ viết} tên khái niệm đó, dẫn tới hiện tượng “tấn công chữ” (dán nhãn chữ “iPod” lên quả táo khiến mô hình nhận nhầm). Như vậy, ngay từ bộ mã hoá, các véc-tơ đặc trưng đã mang thông tin về \emph{nội dung chữ}, không chỉ về hình dạng nét. Tuy nhiên, dữ liệu đối sánh chủ yếu là chữ in ngắn và phổ biến; đọc chữ viết tay dày đặc cần thêm các giai đoạn huấn luyện sau.
+
+\subsection{Bộ kết nối thị giác -- ngôn ngữ}
+\label{sec:connector}
+
+Bộ kết nối quyết định \emph{bao nhiêu} và \emph{loại} thông tin thị giác nào tới được LLM. Có bốn thiết kế chính:
+
+\paragraph{Chiếu tuyến tính hoặc MLP.} LLaVA~\cite{liu2023llava} dùng một ma trận chiếu $\mathbf{v}_i = W\mathbf{z}_i$ (Hình~\ref{fig:llava}); LLaVA-1.5~\cite{liu2024llava15} thay bằng MLP hai lớp.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\textwidth]{llava.pdf}
+\caption{Kiến trúc LLaVA: đặc trưng ảnh $\mathbf{Z}_v$ từ bộ mã hoá thị giác được chiếu bằng ma trận $\mathbf{W}$ thành token thị giác $\mathbf{H}_v$, ghép với token câu lệnh $\mathbf{H}_q$ và đưa vào mô hình ngôn ngữ\nguon{Liu và cộng sự~\cite{liu2023llava}}}
+\label{fig:llava}
+\end{figure}
+
+\noindent Mỗi mảnh ảnh trở thành một token thị giác, không mất thông tin nhưng số token lớn: với CLIP ViT-L/14 ở độ phân giải $336\times336$, mỗi ảnh cho $24\times24 = 576$ token.
+
+\paragraph{Truy vấn học được (Q-Former).} BLIP-2~\cite{li2023blip2} dùng một Transformer nhỏ với 32 véc-tơ truy vấn học được, chú ý chéo lên đặc trưng ảnh để “rút” ra 32 token cố định cho mỗi ảnh. Cách này rất tiết kiệm nhưng là một nút thắt thông tin: 32 token khó có thể chứa nội dung của cả một trang chữ.
+
+\paragraph{Bộ lấy mẫu Perceiver và chú ý chéo có cổng.} Flamingo~\cite{alayrac2022flamingo} nén đặc trưng ảnh về một số token cố định bằng bộ lấy mẫu Perceiver, rồi chèn các lớp chú ý chéo mới vào giữa các lớp của LLM đóng băng. Mỗi lớp mới có cổng $\tanh$ khởi tạo bằng 0:
+\begin{equation}
+  \mathbf{y} \leftarrow \mathbf{y} + \tanh(\alpha)\cdot \operatorname{XAttn}(\mathbf{y}, \mathbf{v}),
+  \qquad \alpha \text{ khởi tạo } 0,
+  \label{eq:gated-xattn}
+\end{equation}
+để lúc bắt đầu huấn luyện, mô hình hoạt động y hệt LLM gốc và khả năng ngôn ngữ không bị phá vỡ.
+
+\paragraph{Nén token theo không gian.} Để giữ chi tiết mà vẫn kiểm soát số token, nhiều mô hình gộp các mảnh lân cận: InternVL 1.5~\cite{chen2024internvl15} dùng phép \emph{pixel shuffle} đưa mỗi ô $448\times448$ từ 1024 xuống 256 token; Qwen2-VL~\cite{wang2024qwen2vl} gộp mỗi nhóm $2\times2$ token kề nhau bằng một MLP; Gemma 3~\cite{gemma3} gộp trung bình đặc trưng để mỗi ảnh $896\times896$ chỉ còn 256 token. Tổng quát, với hệ số gộp $s$ theo mỗi chiều, số token của một ảnh là
+\begin{equation}
+  n = \frac{H}{P}\cdot\frac{W}{P}\cdot\frac{1}{s^2}.
+  \label{eq:ntokens}
+\end{equation}
+
+\subsection{Quy trình huấn luyện và nguồn gốc năng lực OCR}
+\label{sec:vlm-train}
+
+Các VLM dựa trên bộ chuyển đổi thường được huấn luyện qua hai giai đoạn~\cite{liu2023llava,liu2024llava15}:
+\begin{enumerate}
+  \item \textbf{Căn chỉnh:} giữ nguyên bộ mã hoá ảnh và LLM, chỉ huấn luyện bộ kết nối trên cặp ảnh -- chú thích, để token thị giác “nói cùng ngôn ngữ” với token văn bản.
+  \item \textbf{Tinh chỉnh theo chỉ dẫn thị giác:} huấn luyện (một phần hoặc toàn bộ) mô hình trên các hội thoại về ảnh: mô tả, hỏi đáp, suy luận, và --- đặc biệt quan trọng với khoá luận --- \emph{đọc chữ trong ảnh}.
+\end{enumerate}
+
+Năng lực OCR của VLM đến chủ yếu từ việc đưa \textbf{dữ liệu giàu chữ} vào các giai đoạn này: ảnh tài liệu quét, ảnh chụp màn hình, biểu đồ, hoá đơn, ảnh chữ tổng hợp được kết xuất từ văn bản với nhiều phông chữ và nền, và các bộ hỏi đáp dựa trên chữ trong ảnh. Nhiệm vụ “đọc toàn bộ chữ trong ảnh theo thứ tự” của Donut (Mục~\ref{sec:ocrfree}) được dùng lại như một nhiệm vụ huấn luyện phổ biến. Đáng chú ý, nhiều bộ dữ liệu này được gán nhãn \emph{tự động bằng chính các hệ thống OCR chuyên biệt}: chẳng hạn LLaVAR~\cite{zhang2023llavar} dùng PaddleOCR để trích chữ từ hàng trăm nghìn ảnh giàu chữ, rồi dùng văn bản trích được để sinh dữ liệu hội thoại huấn luyện VLM. Như vậy, các thế hệ OCR không chỉ nối tiếp nhau về mặt lịch sử mà còn \emph{trực tiếp truyền năng lực} cho nhau qua dữ liệu --- và mang theo cả giới hạn: chữ viết tay, vốn là điểm yếu của OCR chuyên biệt, cũng là loại dữ liệu hiếm hơn trong kho huấn luyện của VLM.
+
+\subsection{VLM đọc chữ như thế nào}
+\label{sec:vlm-read}
+
+Kết hợp các thành phần trên, quá trình một VLM chép lại một trang viết tay có thể được mô tả qua năm bước. Cần nhấn mạnh đây là \emph{mô hình giải thích} dựa trên kiến trúc và các kết quả nghiên cứu đã công bố, không phải mô tả chính xác cơ chế bên trong của một mô hình thương mại cụ thể.
+
+\paragraph{Bước 1 -- Từ điểm ảnh tới đặc trưng nét chữ.} Ảnh được chia thành các mảnh $P\times P$ và chiếu thành véc-tơ~\eqref{eq:vit}. Ở các lớp đầu của bộ mã hoá, mỗi véc-tơ chủ yếu mã hoá hình dạng cục bộ: nét thẳng, nét cong, chấm, móc --- tương tự các lớp đầu của CNN trong CRNN. Qua các lớp tự chú ý, mỗi mảnh tổng hợp thông tin từ các mảnh lân cận, nên ở các lớp sâu, véc-tơ của một mảnh có thể mang thông tin về \emph{ký tự} hoặc \emph{cụm ký tự} mà nó thuộc về, cùng dấu thanh nằm ở mảnh phía trên. Nhờ tiền huấn luyện đối sánh và dữ liệu giàu chữ (Mục~\ref{sec:clip},~\ref{sec:vlm-train}), các đặc trưng này tương quan mạnh với \emph{nội dung chữ}.
+
+\paragraph{Bước 2 -- Chuyển sang không gian ngôn ngữ.} Bộ kết nối chiếu và nén các đặc trưng thành $n$ token thị giác nằm trong cùng không gian nhúng với token văn bản. Có thể hình dung mỗi token thị giác như một “từ mềm” mô tả một vùng ảnh, mà LLM có thể chú ý tới giống như chú ý tới một từ trong câu lệnh. Nếu bộ kết nối nén mạnh~\eqref{eq:ntokens}, chi tiết nhỏ như dấu thanh có thể bị mất ngay tại bước này và không bước nào sau đó khôi phục được.
+
+\paragraph{Bước 3 -- Căn chỉnh ngầm khi giải mã.} Khi sinh token $a_t$, trạng thái ẩn ở vị trí cuối đóng vai truy vấn trong các lớp tự chú ý của LLM, chú ý lên toàn bộ chuỗi gồm token thị giác, câu lệnh và phần đã sinh. Để sinh đúng âm tiết tiếp theo, mô hình phải dồn trọng số chú ý vào những token thị giác chứa âm tiết đó (Hình~\ref{fig:vlm-read}). Đây chính là \emph{căn chỉnh mềm} của bộ giải mã chú ý trong OCR cổ điển (Mục~\ref{sec:transformer}), nhưng được thực hiện trên cả trang, không cần nhãn vị trí, và được học ngầm từ dữ liệu. Để biết thứ tự đọc, mô hình dựa vào mã hoá vị trí hai chiều của các token thị giác (ví dụ M-RoPE trong Qwen2-VL~\cite{wang2024qwen2vl} tách góc quay thành các thành phần theo thời gian, hàng và cột) và vào thói quen đọc “trên xuống, trái sang phải” học được từ các nhiệm vụ đọc chữ khi huấn luyện.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small, arr/.style={-{Stealth[length=2.2mm]}, thick}]
+  % lưới token thị giác
+  \fill[blue!8] (0,0) rectangle (4.8,3.0);
+  \fill[blue!40] (1.2,1.5) rectangle (2.4,2.0);
+  \fill[blue!18] (0.6,1.5) rectangle (1.2,2.0);
+  \fill[blue!18] (2.4,1.5) rectangle (3.0,2.0);
+  \foreach \i in {0,...,8} \draw[gray!70] (\i*0.6,0) -- (\i*0.6,3.0);
+  \foreach \j in {0,...,6} \draw[gray!70] (0,\j*0.5) -- (4.8,\j*0.5);
+  \draw[thick] (0,0) rectangle (4.8,3.0);
+  \node[font=\footnotesize, anchor=east] at (-0.1,1.75) {dòng $k$};
+  \node[font=\footnotesize] at (2.4,-0.4) {token thị giác (lưới mảnh của trang)};
+  % bộ giải mã
+  \node[draw, rounded corners=2pt, fill=gray!8, align=center, text width=4.2cm, minimum height=1.3cm] (dec) at (9.0,2.3)
+    {LLM đã sinh:\\ “\ldots tôi đi \underline{\ \ \ \ }”};
+  \node[draw, rounded corners=2pt, fill=orange!15, align=center, text width=4.2cm, minimum height=1.0cm] (lm) at (9.0,0.5)
+    {Tri thức ngôn ngữ:\\ “học”, “chợ”, “làm”\ldots};
+  \draw[arr, blue!70!black] (dec.west) -- node[above, font=\footnotesize, sloped]{chú ý} (2.5,1.85);
+  \draw[arr, orange!70!black] (lm.north) -- (dec.south);
+  \node[font=\footnotesize, align=center, text width=4.2cm] at (9.0,3.55) {bằng chứng thị giác + tiên nghiệm ngôn ngữ\\ $\Rightarrow$ token tiếp theo “học”};
+\end{tikzpicture}
+\caption{Minh hoạ cơ chế đọc chữ của VLM: khi sinh token tiếp theo, bộ giải mã chú ý vào vùng ảnh chứa âm tiết cần đọc, đồng thời chịu ảnh hưởng của tri thức ngôn ngữ về các âm tiết hợp lý}
+\label{fig:vlm-read}
+\end{figure}
+
+\paragraph{Bước 4 -- Kết hợp bằng chứng thị giác và tri thức ngôn ngữ.} Logit của token tiếp theo là kết quả của cùng một mạng nhận cả token thị giác lẫn ngữ cảnh văn bản. Một cách hình dung hữu ích (mang tính trực giác, không phải phân tích chính xác của mạng) là coi phân phối đầu ra như tích của hai “chuyên gia”:
+\begin{equation}
+  \log p(a_t \mid \mathbf{v}, \mathbf{q}, a_{<t}) \;\approx\; \underbrace{\log p_{\text{vis}}(a_t \mid \mathbf{v}, \text{vị trí hiện tại})}_{\text{bằng chứng thị giác}} \;+\; \underbrace{\log p_{\text{LM}}(a_t \mid a_{<t})}_{\text{tiên nghiệm ngôn ngữ}} \;+\; \text{hằng số},
+  \label{eq:poe}
+\end{equation}
+tức đúng dạng mô hình kênh nhiễu ở Mục~\ref{sec:htr} và hợp nhất nông~\eqref{eq:shallow-fusion}, nhưng với \emph{trọng số giữa hai thành phần không được điều chỉnh tường minh} mà do mạng tự quyết định theo độ “chắc chắn” của mỗi bên. Cách nhìn này giải thích cả điểm mạnh lẫn điểm yếu của VLM:
+\begin{itemize}
+  \item Khi bằng chứng thị giác rõ, thành phần thứ nhất chiếm ưu thế và mô hình đọc đúng những gì có trong ảnh.
+  \item Khi bằng chứng thị giác mơ hồ (chữ viết tháu, dấu thanh bị nén mất, ảnh mờ), thành phần tiên nghiệm chiếm ưu thế. Nếu người viết viết đúng chính tả, điều này giúp mô hình \emph{đoán đúng} --- đây là lợi thế lớn của VLM so với CRNN. Nếu người viết viết sai chính tả, mô hình sẽ \emph{sửa hộ} thành chữ đúng; nếu bằng chứng gần như không có, mô hình có thể \emph{bịa} ra một câu trôi chảy.
+  \item Với cặp dấu hỏi -- ngã (“nghỉ” và “nghĩ”, “sẽ” và “sẻ”), vốn khó phân biệt trên chữ viết tay, lựa chọn của mô hình phần lớn do ngữ cảnh quyết định. Đây là lý do độ đo tách lỗi dấu (Mục~\ref{sec:cer-nd}) đặc biệt có ý nghĩa với VLM.
+\end{itemize}
+
+\paragraph{Bước 5 -- Duy trì vị trí trên trang.} Khác với CRNN đọc một dòng theo trục ngang đơn điệu, VLM phải tự duy trì “con trỏ đọc” qua hàng chục dòng chỉ bằng trạng thái ngầm và văn bản đã sinh. Khi hai dòng có phần đầu hoặc phần cuối giống nhau (điệp ngữ trong thơ, bài luyện chữ chép lặp một câu), chú ý có thể nhảy nhầm sang dòng khác, dẫn tới \emph{bỏ dòng} hoặc \emph{lặp dòng}; nếu vòng lặp tự củng cố như phân tích ở Mục~\ref{sec:decoding}, mô hình có thể lặp lại một dòng nhiều lần. Đây là phiên bản mức trang của hiện tượng trôi chú ý (Mục~\ref{sec:crnn}), và là động lực lý thuyết của chiến lược cắt dòng (Mục~\ref{sec:linechunk}).
+
+\subsection{Độ phân giải ảnh và số token thị giác}
+\label{sec:vlm-res}
+
+Bộ mã hoá thị giác làm việc ở độ phân giải cố định hoặc bị giới hạn, và số token thị giác quyết định chi phí tính toán của LLM (độ phức tạp $O(n^2)$ của tự chú ý). Các VLM hiện nay xử lý mâu thuẫn giữa độ chi tiết và chi phí theo các cách ở Bảng~\ref{tab:vlm-res}. Hình~\ref{fig:internvl} minh hoạ cách chia ô động của InternVL 1.5: ảnh được so khớp với tỉ lệ khung gần nhất trong một tập định sẵn, chia thành các ô $448\times448$, kèm một ảnh thu nhỏ toàn cảnh --- cũng là ý tưởng của chiến lược ghép đa tỉ lệ ở Mục~\ref{sec:tiling}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\textwidth]{internvl_hd.pdf}
+\caption{Chia ô độ phân giải cao động trong InternVL 1.5\nguon{Chen và cộng sự~\cite{chen2024internvl15}}}
+\label{fig:internvl}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Một số cách xử lý độ phân giải ảnh trong VLM}
+\label{tab:vlm-res}
+\small
+\begin{tabularx}{\textwidth}{@{}p{3.1cm}X@{}}
+\toprule
+\textbf{Mô hình / kỹ thuật} & \textbf{Cách xử lý}\\
+\midrule
+LLaVA-1.5~\cite{liu2024llava15} & Co ảnh về $336\times336$, mỗi ảnh 576 token. Ảnh lớn bị thu nhỏ, chữ nhỏ bị mất.\\
+LLaVA-NeXT (AnyRes)~\cite{liu2024llavanext} & Chia ảnh thành lưới ô $336\times336$ theo tỉ lệ ảnh, mã hoá từng ô, kèm một bản thu nhỏ toàn cảnh.\\
+Monkey~\cite{li2024monkey} & Chia ảnh độ phân giải cao thành các ô bằng cửa sổ trượt, mã hoá từng ô, kèm ảnh toàn cảnh.\\
+InternVL 1.5~\cite{chen2024internvl15} & Chia động thành 1--40 ô $448\times448$ theo tỉ lệ ảnh, pixel shuffle còn 256 token mỗi ô, kèm ảnh thu nhỏ.\\
+Qwen2-VL~\cite{wang2024qwen2vl} & Độ phân giải gốc động: số mảnh thay đổi theo kích thước ảnh, gộp $2\times2$ token, mã hoá vị trí M-RoPE.\\
+Gemma 3~\cite{gemma3} & Co ảnh về $896\times896$, nén còn 256 token; tuỳ chọn \eng{Pan \& Scan} khi suy luận chia ảnh không vuông hoặc độ phân giải cao thành các ô rồi mã hoá riêng.\\
+Gemini API~\cite{geminiapi} & Số token mỗi ảnh phụ thuộc kích thước ảnh và tham số độ phân giải phương tiện (\texttt{media\_resolution}); chi tiết bên trong không công bố.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Mật độ thông tin trên mỗi token.} Một cách định lượng thô vai trò của độ phân giải là ước lượng \emph{số ký tự mà mỗi token thị giác phải mang}. Với một trang có $N_c$ ký tự được biểu diễn bằng $n$ token thị giác, mật độ là $N_c/n$. Chẳng hạn, một trang 600 ký tự qua một bộ mã hoá cho 256 token mỗi ảnh (như Gemma 3) có mật độ khoảng $600/256 \approx 2{,}3$ ký tự mỗi token, tức mỗi token phải mã hoá hơn hai ký tự \emph{kèm dấu thanh}. Nếu ta cắt riêng một dòng 30 ký tự và gửi dưới dạng một ảnh, cùng 256 token chỉ phải biểu diễn 30 ký tự --- mật độ giảm gần 20 lần. Nếu ta gửi toàn trang kèm hai dải phóng to (chiến lược ghép đa tỉ lệ), tổng số token tăng khoảng ba lần, và mỗi dải chỉ phải biểu diễn khoảng một nửa số ký tự.
+
+\paragraph{Thông tin trong ảnh và khả năng khai thác.} Cần phân biệt hai khái niệm. \emph{Lượng thông tin} trong ảnh bị giới hạn bởi điểm ảnh gốc: phóng to một dải ảnh cao 14 điểm ảnh không tạo ra chi tiết mới. Nhưng \emph{khả năng khai thác} thông tin đó của bộ mã hoá thì phụ thuộc vào tỉ lệ: bộ mã hoá được huấn luyện để nhận ra chữ ở một khoảng kích thước nhất định, và một ký tự chỉ chiếm một phần nhỏ của một mảnh (Mục~\ref{sec:vit}) có thể không được mã hoá tốt, trong khi cùng ký tự đó sau khi phóng to chiếm vài mảnh sẽ được mã hoá rõ ràng hơn. Nói cách khác, phóng to không thêm thông tin nhưng có thể giúp mô hình \emph{nhìn thấy} thông tin vốn có. Liệu lợi ích này có lớn hơn cái giá về chi phí và mất ngữ cảnh hay không là câu hỏi thực nghiệm mà RQ2 hướng tới.
+
+\subsection{Định vị đối tượng và đầu ra toạ độ}
+\label{sec:grounding}
+
+Vì đầu ra của VLM là văn bản, muốn mô hình chỉ ra \emph{vị trí} của một đối tượng thì toạ độ cũng phải được biểu diễn thành token. Pix2Seq~\cite{chen2022pix2seq} lượng tử hoá mỗi toạ độ về một trong $n_{\text{bins}}$ mức rồi coi mỗi mức là một token:
+\begin{equation}
+  \tilde{x} = \operatorname{round}\!\left(\frac{x}{W}\,(n_{\text{bins}}-1)\right),
+  \label{eq:pix2seq}
+\end{equation}
+và huấn luyện mô hình sinh chuỗi “$y_{\min}\ x_{\min}\ y_{\max}\ x_{\max}\ \text{lớp}$” cho từng đối tượng. Kosmos-2~\cite{peng2023kosmos2} mở rộng ý tưởng này bằng các token vị trí đặc biệt trên một lưới cố định, gắn cụm từ trong câu với vùng ảnh. Họ Gemini cũng có năng lực định vị: khi được yêu cầu, mô hình trả về hộp bao \texttt{box\_2d} dưới dạng $[y_{\min}, x_{\min}, y_{\max}, x_{\max}]$ --- lưu ý thứ tự trục tung đứng trước --- chuẩn hoá về khoảng $0$--$1000$ theo từng chiều một cách độc lập, không giữ tỉ lệ ảnh~\cite{geminiapi}. Quy đổi về toạ độ điểm ảnh phải làm riêng từng chiều:
+\begin{equation}
+  x_{\text{px}} = \frac{x}{1000}\,W, \qquad y_{\text{px}} = \frac{y}{1000}\,H.
+  \label{eq:box2d}
+\end{equation}
+Khoá luận tận dụng năng lực này cho bước phát hiện dòng trong chiến lược cắt dòng. Cần lưu ý rằng năng lực định vị của VLM được huấn luyện chủ yếu cho đối tượng tự nhiên; với các dòng chữ viết tay cao 12--28 điểm ảnh nằm sát nhau, sai số vài phần nghìn trên thang 1000 đã tương đương vài điểm ảnh --- đủ để cắt mất dấu thanh --- nên hộp trả về cần được hậu xử lý (Mục~\ref{sec:linechunk}).
+
+\subsection{Các họ mô hình được sử dụng trong khoá luận}
+\label{sec:gemini-gemma}
+
+\paragraph{Gemini.} Gemini là họ mô hình đa phương thức của Google~\cite{gemini2023}, được thiết kế để xử lý đồng thời văn bản, ảnh, âm thanh và video ngay từ khâu tiền huấn luyện, với ngữ cảnh rất dài~\cite{gemini2024v15}. Họ mô hình này có nhiều cấp kích thước; các phiên bản “Flash” và “Flash-Lite” được tối ưu cho độ trễ thấp và chi phí thấp, phù hợp với tác vụ xử lý khối lượng lớn như OCR hàng loạt. Gemini được cung cấp qua API dạng dịch vụ, không công bố trọng số và không công bố chi tiết kiến trúc của từng phiên bản. Các mô hình Gemini thế hệ mới hỗ trợ chế độ suy luận với mức độ điều chỉnh được (Mục~\ref{sec:reasoning}).
+
+\paragraph{Gemma.} Gemma là họ mô hình trọng số mở của Google, xây dựng từ cùng nền tảng nghiên cứu với Gemini. Báo cáo kỹ thuật Gemma 3~\cite{gemma3} mô tả một kiến trúc tiêu biểu cho VLM dựa trên bộ chuyển đổi: bộ mã hoá SigLIP khoảng 400 triệu tham số nhận ảnh $896\times896$, đầu ra được nén còn 256 token thị giác cho mỗi ảnh, kèm cơ chế Pan \& Scan cho ảnh không vuông hoặc độ phân giải cao; phần ngôn ngữ dùng bộ token hoá SentencePiece khoảng 262 nghìn mục, hỗ trợ nhiều ngôn ngữ. Khoá luận sử dụng thế hệ Gemma kế tiếp (\model{gemma-4-31b-it}); vì trọng số được công bố, mô hình có thể được triển khai cục bộ --- một ưu điểm quan trọng khi tài liệu cần số hoá có tính nhạy cảm, không được gửi ra ngoài. Trong khoá luận, Gemma được gọi qua cùng API với Gemini để đảm bảo cùng điều kiện so sánh.
+
+\paragraph{VLM chuyên cho OCR.} Bên cạnh VLM đa năng, xu hướng gần đây là các VLM nhỏ chuyên cho đọc tài liệu, như PaddleOCR-VL~\cite{cui2025paddleocrvl} (Bảng~\ref{tab:ppocr}). Chúng cho thấy hai thế hệ OCR đang hội tụ: kiến trúc là VLM, nhưng quy mô, dữ liệu và cách dùng lại gần với OCR chuyên biệt. Hình~\ref{fig:paddleocrvl} cho thấy kiến trúc của PaddleOCR-VL đi theo đúng khuôn mẫu ba khối ở Hình~\ref{fig:vlm-arch}: tiền xử lý độ phân giải động, bộ mã hoá thị giác, bộ kết nối MLP gộp $2\times2$ token, và một mô hình ngôn ngữ nhỏ làm bộ giải mã.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{paddleocrvl.png}
+\caption{Kiến trúc PaddleOCR-VL-0.9B\nguon{Cui và cộng sự~\cite{cui2025paddleocrvl}}}
+\label{fig:paddleocrvl}
+\end{figure} Khoá luận không đánh giá nhóm này, nhưng đây là một hướng so sánh tự nhiên cho các nghiên cứu tiếp theo.
+
+\subsection{Hạn chế của VLM khi đọc chữ}
+\label{sec:vlm-limit}
+
+Tổng hợp các phân tích trên, khi dùng VLM cho OCR chữ viết tay tiếng Việt cần lưu ý các hạn chế sau:
+\begin{enumerate}
+  \item \textbf{Ảo giác và sửa hộ} (Bước 4, Mục~\ref{sec:vlm-read}): văn bản sinh ra trôi chảy nhưng không trung thực với ảnh; đặc biệt nguy hiểm vì khó phát hiện nếu không đối chiếu ảnh.
+  \item \textbf{Bỏ dòng, lặp dòng, vòng lặp} (Bước 5): lỗi của việc duy trì thứ tự đọc qua nhiều dòng trong một lần sinh dài.
+  \item \textbf{Mất chi tiết do nén token} (Mục~\ref{sec:vlm-res}): dấu thanh là chi tiết nhỏ nhất và dễ mất nhất.
+  \item \textbf{Hành vi do tinh chỉnh chỉ dẫn} (Mục~\ref{sec:instruct}): lời dẫn, markdown, từ chối; làm sai lệch độ đo dù phần chữ đọc đúng.
+  \item \textbf{Không có độ tin cậy mức ký tự:} CRNN cho xác suất của từng ký tự, còn VLM qua API thường chỉ trả văn bản, nên khó biết đoạn nào mô hình không chắc chắn.
+  \item \textbf{Không tất định và hộp đen:} kết quả có thể thay đổi giữa các lần gọi và giữa các phiên bản mô hình; cách xử lý ảnh bên trong không được công bố.
+  \item \textbf{Chi phí, độ trễ và hạn mức:} mỗi trang tiêu tốn hàng nghìn token và vài giây tới hàng chục giây, bị giới hạn bởi hạn mức API (Mục~\ref{sec:api}).
+\end{enumerate}
+Các hạn chế này định hướng trực tiếp thiết kế của khoá luận: câu lệnh chống lời dẫn và chống sửa hộ (Mục~\ref{sec:prompting}), các chiến lược xử lý ảnh nhằm giảm mất chi tiết và lỗi bỏ/lặp dòng (Mục~\ref{sec:chienluoc}), độ đo tách lỗi dấu và phân loại dạng thất bại (Mục~\ref{sec:dodo}), và quy trình đánh giá chịu được ràng buộc API (Mục~\ref{sec:api}).

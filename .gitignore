@@ -1,0 +1,68 @@
+﻿.env
+__pycache__/
+.ruff_cache/
+.pytest_tmp*/
+.tmp_*/
+.qodo/
+.claude/
+data/*
+!data/task_context_v1.yaml
+results*/
+inference/
+*.log
+*.err
+dist/
+models/*
+!models/*.json
+
+# Python caches & virtual environments
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+**/.ruff_cache/
+.venv/
+venv/
+*.egg-info/
+.coverage
+htmlcov/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Temporary run lists
+results_1026_v8_smoke_ids.txt
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.out
+*.synctex.gz
+*.toc
+
+# Thesis draft backup directories
+docs/thesis/latex_moi/
+docs/thesis/latex_refactor/
+
+# Student exam walkthrough artifacts & local debug reports
+docs/v8_walkthrough/
+
+# Internal planning docs & thesis defense review notes
+docs/superpowers/
+implementation_plan.md
+docs/thesis/bao_cao_*.md
+docs/thesis/ke_hoach_*.md
+
+# Thesis build outputs & draft PDFs/archives
+docs/thesis/latex/build/
+docs/thesis/overleaf_khoaluan.zip
+docs/thesis/Khoa_luan_*.pdf
+

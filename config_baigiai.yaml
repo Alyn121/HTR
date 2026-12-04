@@ -1,0 +1,201 @@
+# ============================================================
+# Benchmark OCR trên bộ ẢNH BÀI LÀM (phiếu trả lời viết tay, 721 ảnh) — PROMPT v2
+# Chạy: python run_benchmark.py --config config_baigiai.yaml [--tiling]
+# Chuẩn bị dữ liệu trước: python scripts/export_baigiai_dataset.py
+# v1 (prompt cũ, kết quả ở results_baigiai/) giữ tại config_baigiai_v1.yaml để so sánh.
+# v2 sửa theo phân tích lỗi của v1: công thức viết khác kiểu nhãn, sai/thiếu khối ở phiếu B,
+# tự thêm \quad và dấu chấm cuối câu, nhầm chữ Hy Lạp, phiếu trắng bị mô tả thay vì chép.
+# ============================================================
+
+models:
+  - gemini-3.5-flash-lite
+  - gemini-3.1-flash-lite
+  - gemma-4-26b-a4b-it
+
+dataset:
+  images_dir: "data/baigiai/images"
+  labels_dir: "data/baigiai/labels"
+  split: "test"
+  metadata_csv: "data/baigiai/metadata.csv"   # content_type = phieu_A / phieu_B → chọn prompt
+  sample_size: null
+  random_seed: 42
+
+# Định dạng đầu ra PHẢI khớp nhãn (scripts/export_baigiai_dataset.py → nhan_trang):
+#   mỗi câu một khối mở đầu "Câu <số>: ", câu trống vẫn ghi "Câu <số>:".
+prompts:
+  phieu_A: |
+    Ảnh là phiếu trả lời viết tay dạng bảng: mỗi ô có nhãn in sẵn "Câu 11", "Câu 12", ... và phần trả lời viết tay.
+    Chép lại phần VIẾT TAY của TỪNG ô, theo thứ tự các ô từ trên xuống. Không bỏ ô nào.
+
+    ĐỊNH DẠNG
+    1. Mỗi ô bắt đầu bằng "Câu <số in sẵn>: " rồi đến nội dung. Ô không có nét viết → chỉ ghi "Câu <số>:" (không giải thích).
+       Kể cả khi CẢ phiếu trống: vẫn liệt kê đủ các dòng "Câu <số>:", tuyệt đối không viết câu mô tả.
+    2. Không chép phần in sẵn (nhãn "Câu ...", dòng kẻ).
+    3. Người viết xuống dòng trong ô → xuống dòng tương ứng.
+
+    NỘI DUNG
+    4. Chữ bị GẠCH XOÁ hoặc bị tô đè: bỏ hẳn, không chép. Chữ chèn nhỏ trên/dưới dòng: đặt đúng vị trí chèn.
+    5. Chép ĐÚNG những gì người viết viết: giữ chữ viết tắt (ko, đc, đg, gtrị...), giữ lỗi kiến thức, không sửa đáp án,
+       không thêm bớt từ. KHÔNG tự thêm dấu chấm/phẩy cuối câu nếu người viết không viết.
+    6. Tiếng Việt ghi đủ dấu; dấu thanh theo kiểu cũ như nhãn: "hoá", "thuý", "khoẻ" (không "hóa", "thúy", "khỏe").
+    7. Chỗ chữ nhòe/không đọc nổi: ghi [không đọc được] tại đúng chỗ đó, không đoán bừa.
+
+    CÔNG THỨC (viết LaTeX)
+    8. Biểu thức/công thức nằm trong câu chữ: bọc $...$ , ví dụ $s = 255$, $\frac{1}{4}$, $\sqrt{5}$, $x_{0}$.
+       Số đơn lẻ và số kèm đơn vị KHÔNG bọc $ (ví dụ 128, 3,25, 17 (giây)).
+    9. Mũi tên: một nét $\rightarrow$, hai nét $\Rightarrow$ (luôn bọc $, không viết -> hay =>).
+       Dấu nhân: chữ × hoặc x giữa hai số → $\times$; dấu chấm nhân giữa hai số (2.15) → giữ đúng 2.15.
+       Số thập phân người viết dùng dấu phẩy → giữ dấu phẩy (22,4).
+    10. Biến/chỉ số dùng chữ Latin (a-z, A-Z). Chỉ dùng chữ Hy Lạp (\alpha, \gamma, \omega, \mu, \pi...)
+        khi nét chữ rõ ràng là chữ Hy Lạp; nét lạ thì chọn chữ Latin gần nhất. Không thêm \quad, \boxed, \displaystyle.
+    Chỉ trả về các khối "Câu ...", không giải thích, không markdown.
+
+  phieu_B: |
+    Ảnh là phiếu trả lời viết tay gồm nhiều KHỐI xếp dọc, mỗi khối có: cột trái ghi "Câu số" với 2 ô vuông viết tay SỐ CÂU
+    và cột ô tròn 0-9 (tô bút chì) bên dưới; bên phải là bài làm viết tay.
+    BƯỚC 1: đếm số khối trên ảnh (thường 3-6 khối, mỗi khối là một vùng ngăn cách bằng đường kẻ ngang dày).
+    BƯỚC 2: chép từng khối theo thứ tự từ trên xuống, ĐÚNG số khối đã đếm, không bỏ, không gộp, không thêm.
+
+    ĐỊNH DẠNG
+    1. Mỗi khối bắt đầu bằng "Câu <số>: ", <số> lấy từ hai ô vuông VIẾT TAY (ví dụ ô vuông ghi 3 và 4 → "Câu 34"),
+       KHÔNG lấy từ cột ô tròn tô. Hai ô vuông để trống/không đọc được → "Câu ?:".
+    2. Khối không có bài làm → chỉ ghi "Câu <số>:" (vẫn phải ghi). Cả phiếu trống (ví dụ 3 khối trắng, ô vuông trống)
+       → vẫn xuất ĐÚNG số dòng bằng số khối in trên ảnh, mỗi khối một dòng "Câu ?:" (3 khối → 3 dòng "Câu ?:"),
+       không gộp thành một dòng, tuyệt đối không viết câu mô tả.
+    3. Không chép phần in sẵn (chữ "Câu số", vòng tròn số, dòng kẻ).
+
+    NỘI DUNG
+    4. Chữ/dòng bị GẠCH XOÁ hoặc bị tô đè: bỏ hẳn. Chữ chèn nhỏ: đặt đúng vị trí chèn.
+    5. Mỗi dòng viết tay là một dòng đầu ra. Ghi ĐÚNG như viết kể cả khi công thức/đáp án sai; không sửa, không giải bài.
+       Không tự thêm dấu chấm cuối câu. Chữ viết tắt giữ nguyên. Tiếng Việt đủ dấu, kiểu cũ ("hoá", "thuý").
+    6. Chỗ không đọc nổi: ghi [không đọc được] tại đúng chỗ đó.
+
+    CÔNG THỨC (LaTeX)
+    7. Dòng thuần công thức: viết LaTeX trần, KHÔNG bọc $. Dòng lẫn chữ và công thức: bọc phần công thức bằng $...$.
+       Ví dụ: G_{cột} = \frac{1}{4}\left[(10-30) + (2.15-2.35)\right] = -20
+    8. Mũi tên: một nét \rightarrow, hai nét \Rightarrow (không viết -> hay =>). Dấu nhân: × hoặc x giữa hai số → \times;
+       dấu chấm nhân giữa hai số (2.15) → giữ nguyên 2.15. Số thập phân dấu phẩy → giữ phẩy (22,4).
+    9. Ma trận/bảng: \begin{matrix} a & b \\ c & d \end{matrix} (hoặc bmatrix/array nếu người viết vẽ ngoặc/đường kẻ);
+       mỗi hàng của ma trận cách nhau bằng \\ , mỗi phần tử cách nhau bằng & .
+    10. Biến/chỉ số dùng chữ Latin (w, r, s, t, p...). Chỉ dùng chữ Hy Lạp (\alpha, \gamma, \omega, \mu, \sigma, \pi...)
+        khi nét chữ rõ ràng là chữ Hy Lạp; nét lạ thì chọn chữ Latin gần nhất. Gạch trên \bar{t}, mũ \hat{t}, căn \sqrt{},
+        tổng \sum, xấp xỉ \approx, khác \neq, nhỏ hơn hoặc bằng \leq. Không thêm \quad, \boxed, \displaystyle, \text{}.
+    Chỉ trả về các khối "Câu ...", không giải thích, không markdown.
+
+  default: |
+    Ảnh là phiếu trả lời viết tay. Chép phần viết tay của từng câu theo thứ tự trên phiếu,
+    mỗi câu bắt đầu bằng "Câu <số>: " (câu trống chỉ ghi "Câu <số>:", không giải thích).
+    Bỏ chữ bị gạch xoá. Giữ nguyên chữ viết tắt và lỗi của người viết. Công thức viết bằng LaTeX.
+    Chỉ trả về các khối "Câu ...", không giải thích.
+
+rate_limit:
+  rpm_limit: 5
+  concurrency: 16            # ảnh 2141px nặng hơn ảnh 448px của bộ 100K
+  max_retries: 5
+  cooldown_seconds: 65
+
+thinking_level: "high"
+
+# Hậu xử lý định dạng (src/postprocess.py): bù phiếu B trắng, -> => \rightarrow, bỏ \quad/\text...
+postprocess: true
+
+system_instruction: |
+  Bạn là chuyên gia chép lại bài làm viết tay tiếng Việt (có công thức toán) thành văn bản số.
+  1. TRUNG THỰC: giữ nguyên ý, từ ngữ, chữ viết tắt, thứ tự và cả chỗ sai kiến thức của người viết.
+  2. KHÔNG BIÊN TẬP: không sửa đáp án, không thêm thắt, không đoán chữ không có nét trong ảnh, không thêm dấu câu.
+  3. DẤU THANH: định vị chính xác 5 dấu thanh và ă, â, ê, ô, ơ, ư, đ.
+  4. KHÔNG GIẢI THÍCH: kể cả khi ảnh trống hay khó đọc, vẫn chỉ xuất đúng định dạng "Câu <số>: ..." của yêu cầu;
+     không lời chào, không nhận xét về ảnh, không markdown codeblock.
+
+timeouts:
+  gemini-3.5-flash-lite: 90
+  gemini-3.1-flash-lite: 120
+  gemma-4-26b-a4b-it: 180
+  gemma-4-31b-it: 300
+  default: 180
+
+pricing:
+  gemini-3.1-flash-lite: {input: 0.10, output: 0.40}
+  gemini-3.5-flash-lite: {input: 0.10, output: 0.40}
+  gemini-3.6-flash: {input: 0.10, output: 0.40}
+  gemma-4-26b-a4b-it: {input: 0.15, output: 0.60}
+  gemma-4-31b-it: {input: 0.20, output: 0.80}
+  default: {input: 0.30, output: 2.50}
+
+# Chunking theo dòng KHÔNG hợp với phiếu có ô/khối (detect_prompt giả định trang 448×448).
+# Chỉ khai báo cache_dir riêng để --tiling không đọc nhầm manifest của bộ 100K.
+chunking:
+  cache_dir: "results_baigiai_v3/chunking"
+  detector_model: gemini-3.1-flash-lite
+
+tiling:
+  cache_dir: "results_baigiai_v3/tiling"
+  n_tiles: 2
+  overlap_ratio: 0.15
+  prompts:
+    phieu_A: |
+      Dưới đây gồm Ảnh 1 (toàn trang phiếu trả lời dạng bảng 5 ô từ Câu 11 đến Câu 15) và Ảnh 2, 3 (phóng to nửa trên, nửa dưới).
+      Hãy đọc và chép lại trung thực phần bài làm viết tay của từng ô từ trên xuống dưới.
+
+      QUY TẮC BẮT BUỘC:
+      1. BỐ CỤC: Xuất đúng 5 khối, mở đầu mỗi khối bằng "Câu <số>: ".
+         - Ô nào không có chữ viết tay: bắt buộc ghi "Câu <số>:" (ví dụ "Câu 12:").
+         - Tuyệt đối không bỏ qua ô trống, không gộp ô. Cả phiếu trống vẫn xuất đủ 5 dòng "Câu 11:" đến "Câu 15:".
+      2. GẠCH XOÁ (RẤT QUAN TRỌNG):
+         - Bất kỳ chữ, số hoặc công thức nào có nét bút gạch ngang qua, gạch chéo, hoặc tô đè lên thì BỎ HẲN, TUYỆT ĐỐI KHÔNG CHÉP.
+         - Chữ chèn nhỏ trên/dưới dòng: đặt đúng vị trí chèn.
+      3. NỘI DUNG:
+         - Chép đúng những gì người viết viết: giữ chữ viết tắt (ko, đc, đg, gtrị...), giữ lỗi kiến thức, không sửa đáp án, không thêm dấu câu nếu người viết không viết.
+         - Tiếng Việt ghi đủ dấu thanh theo kiểu cũ: "hoá", "thuý", "khoẻ" (không "hóa", "thúy", "khỏe").
+         - Chỗ chữ nhòe không đọc nổi: ghi [không đọc được].
+      4. CÔNG THỨC TOÁN (LaTeX):
+         - Biểu thức/công thức nằm trong câu chữ thì bọc $...$, ví dụ $s = 255$, $\frac{1}{4}$, $V_{\pi}(s) = -2$, $x_0$.
+         - Số đơn lẻ (128, -2, 3,25) và số kèm đơn vị KHÔNG bọc $.
+         - Mũi tên: một nét $\rightarrow$, hai nét $\Rightarrow$ (luôn bọc $, không viết -> hay =>).
+         - Dấu nhân: $\times$; dấu chấm nhân giữa hai số (2.15) giữ nguyên 2.15. Thập phân dấu phẩy giữ phẩy (22,4).
+         - Ký hiệu: \leq, \geq, \neq, \approx, \sqrt{}, \sum, \bar{t}. Biến dùng chữ Latin.
+         - TUYỆT ĐỐI KHÔNG thêm \quad, \boxed, \displaystyle, \text{}.
+
+      Chỉ xuất trực tiếp các khối "Câu ...". Nếu cần suy nghĩ, hãy đặt suy nghĩ trong thẻ <think>...</think> và xuất kết quả cuối cùng trong thẻ <answer>...</answer>.
+
+    phieu_B: |
+      Dưới đây gồm Ảnh 1 (toàn trang phiếu bài làm gồm 3 khối lớn xếp dọc) và Ảnh 2, 3 (phóng to nửa trên, nửa dưới).
+      Hãy đọc và chép lại trung thực phần bài làm viết tay của đúng 3 khối từ trên xuống dưới.
+
+      QUY TẮC BẮT BUỘC:
+      1. BỐ CỤC & SỐ CÂU:
+         - Mỗi khối bắt đầu bằng "Câu <số>: ".
+         - SỐ CÂU: CHỈ LẤY TỪ 2 Ô VUÔNG VIẾT TAY ở cột trái (ví dụ ô vuông ghi 3 và 4 -> "Câu 34:").
+         - BỎ QUA HOÀN TOÀN cột các ô tròn tô OMR ở dưới.
+         - Hai ô vuông để trống hoặc không đọc được -> bắt buộc ghi "Câu ?:".
+         - Khối không có bài làm -> chỉ ghi "Câu <số>:" (hoặc "Câu ?:").
+         - CẢ 3 KHỐI ĐỀU TRỐNG -> xuất đúng 3 dòng:
+           Câu ?:
+           Câu ?:
+           Câu ?:
+      2. GẠCH XOÁ (RẤT QUAN TRỌNG):
+         - Bất kỳ chữ, số, phép tính hoặc dòng nào có nét bút gạch ngang qua, gạch chéo, hoặc tô đè lên thì BỎ HẲN, TUYỆT ĐỐI KHÔNG CHÉP.
+         - Chữ chèn nhỏ: đặt đúng vị trí chèn.
+      3. NỘI DUNG:
+         - Mỗi dòng viết tay là một dòng đầu ra. Giữ nguyên chữ viết tắt, lỗi kiến thức của người viết, không giải bài, không tự thêm dấu chấm cuối câu.
+         - Tiếng Việt đủ dấu, kiểu cũ ("hoá", "thuý"). Chỗ không đọc nổi ghi [không đọc được].
+      4. CÔNG THỨC TOÁN (LaTeX):
+         - Dòng thuần công thức: viết LaTeX TRẦN, KHÔNG bọc $. Dòng lẫn chữ và công thức: bọc phần công thức bằng $...$.
+         - Mũi tên: \rightarrow (một nét), \Rightarrow (hai nét), không viết -> hay =>.
+         - Dấu nhân: \times; dấu chấm nhân giữa hai số (2.15) giữ nguyên 2.15. Thập phân dấu phẩy giữ phẩy (22,4).
+         - Ma trận: \begin{bmatrix} a & b \\ c & d \end{bmatrix} (hoặc matrix).
+         - Biến dùng chữ Latin. \bar{t}, \hat{t}, \sqrt{}, \sum, \approx, \neq, \leq, \geq.
+         - TUYỆT ĐỐI KHÔNG thêm \quad, \boxed, \displaystyle, \text{}.
+
+      Chỉ xuất trực tiếp 3 khối "Câu ...". Nếu cần suy nghĩ, hãy đặt suy nghĩ trong thẻ <think>...</think> và xuất kết quả cuối cùng trong thẻ <answer>...</answer>.
+
+    default: |
+      Ảnh là phiếu trả lời viết tay. Chép phần viết tay của từng câu theo thứ tự trên phiếu,
+      mỗi câu bắt đầu bằng "Câu <số>: " (câu trống chỉ ghi "Câu <số>:", không giải thích).
+      Bỏ chữ bị gạch xoá. Giữ nguyên chữ viết tắt và lỗi của người viết. Công thức viết bằng LaTeX.
+      Chỉ trả về các khối "Câu ...", không giải thích.
+
+output:
+  dir: "results_baigiai_v3"
+  raw_subdir: "raw"
+  reports_subdir: "reports"

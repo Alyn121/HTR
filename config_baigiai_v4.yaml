@@ -1,0 +1,187 @@
+# ============================================================
+# Benchmark OCR bộ ẢNH BÀI LÀM — v4 (sửa theo phân tích lỗi 10/2026)
+#
+#   python run_benchmark.py --config config_baigiai_v4.yaml --tiling          # chạy (lỗi API: chạy lại lệnh là tự retry)
+#   python scripts/ensemble_runs.py --raw-dir results_baigiai_v4/raw --models <3 model>+tiling
+#   python run_benchmark.py --config config_baigiai_v4.yaml --report-only --common-only --models ensemble <3 model>+tiling
+#
+# Khác v2/v3 (vì sao):
+#  1. PROMPT NGẮN kiểu v1. Prompt dài nhiều luật (v2) làm 3.1 và 3.5 đọc TỆ hơn trên 721 ảnh
+#     (CER-eq nội dung sạch 3.1: 3,60% → 4,34%; 3.5: 3,72% → 4,67%), 3.5 suy luận ít đi (1508 → 639 token)
+#     và chép phần GẠCH XOÁ nhiều gấp đôi (8% → 20% ô có gạch).
+#  2. CẮT Ô (tiling.mode: crops, src/blocks.py): gửi trang + từng ô phóng to trong 1 request → model
+#     không phải tự đếm ô (3.1: ô ghép đúng 96,7% → 100%, hết ô thiếu/thừa/sai số câu). 97% ảnh cắt
+#     được; phần còn lại tự quay về tiles với prompt "<loại>__tiles".
+#  3. Lỗi API không bị chấm như dự đoán rỗng (chỉ đếm); báo cáo thêm reports/cells_summary.csv chấm
+#     theo ô (tách lỗi cấu trúc / ô nhãn không chắc / nội dung sạch).
+#  4. Gộp 3 model theo ô (scripts/ensemble_runs.py): CER-eq nội dung sạch 3,60% → 3,09% (đo trên v1).
+# Chưa kiểm chứng: thinking budget cho 3.5 (đang thí nghiệm — results_exp/35_*), prompt crops trên
+# toàn bộ 721 ảnh (mới đo trên 60 ảnh dev với 3.1).
+# ============================================================
+
+models:
+  - gemini-3.5-flash-lite
+  - gemini-3.1-flash-lite
+  - gemma-4-31b-it
+
+dataset:
+  images_dir: "data/baigiai/images"
+  labels_dir: "data/baigiai/labels"
+  split: "test"
+  metadata_csv: "data/baigiai/metadata.csv"   # content_type = phieu_A / phieu_B → chọn prompt
+  sample_size: null
+  random_seed: 42
+
+# Prompt khi chạy KHÔNG có --tiling (cả trang 1 ảnh). Mặc định nên dùng --tiling (crops).
+prompts:
+  phieu_A: |
+    Ảnh là phiếu trả lời viết tay dạng bảng, mỗi hàng là một ô "Câu 11", "Câu 12", ... Chép phần VIẾT TAY của từng ô
+    theo thứ tự từ trên xuống, mỗi ô bắt đầu bằng "Câu <số in sẵn>: ". Ô không có nét viết tay → chỉ ghi "Câu <số>:".
+    Phân tích kỹ từng nét chữ và dấu thanh trước khi chép. Bỏ chữ bị gạch xoá. Giữ nguyên chữ viết tắt và lỗi của
+    người viết. Công thức trong câu chữ viết LaTeX bọc $...$. Chỉ trả về các khối "Câu ...".
+  phieu_B: |
+    Ảnh là phiếu bài làm viết tay gồm 3 khối "Câu số" xếp dọc. Chép từng khối theo thứ tự, mỗi khối bắt đầu bằng
+    "Câu <số câu viết tay trong 2 ô vuông>: " (ô vuông trống → "Câu ?:"). Khối không có bài làm → chỉ "Câu <số>:".
+    Phân tích kỹ từng nét trước khi chép. Bỏ chữ bị gạch xoá. Giữ nguyên lỗi của người viết. Dòng thuần công thức
+    viết LaTeX trần; dòng lẫn chữ thì bọc phần công thức bằng $...$. Chỉ trả về các khối "Câu ...".
+  default: |
+    Ảnh là phiếu trả lời viết tay. Chép phần viết tay của từng câu theo thứ tự trên phiếu, mỗi câu bắt đầu bằng
+    "Câu <số>: " (câu trống chỉ ghi "Câu <số>:"). Bỏ chữ bị gạch xoá. Công thức viết LaTeX. Chỉ trả về các khối "Câu ...".
+
+rate_limit:
+  rpm_limit: 5
+  concurrency: 16
+  max_retries: 5
+  cooldown_seconds: 65
+
+# "high" hoặc "budget:N" (vd "budget:24576" — trần token suy luận, 3.5 đã nhận). Gemma tự bỏ tham số này.
+thinking_level: "high"
+
+# Hậu xử lý định dạng (src/postprocess.py): bù phiếu B trắng, -> => \rightarrow, bỏ \quad/\text...
+postprocess: true
+
+# Prompt / thinking / system instruction RIÊNG từng model (khoá nào không ghi thì dùng chung ở trên/dưới).
+#   tiling_prompts: dùng khi --tiling (đè tiling.prompts theo content_type); prompts: khi chạy cả trang.
+# Vì sao chỉ gemma có prompt riêng (đo trên 721 ảnh, prompt v1, ô ghép được, nhãn chắc chắn):
+#                         3.1    3.5    gemma
+#   CER nội dung sạch     3,60   3,72   6,36
+#   % ô gạch xoá bị chép  15,7    7,8   20,2
+#   % lỗi là dấu thanh     9,0    8,6   13,9
+#   sai số câu phiếu B     37     36     86   ("3.1" thay "31", tự đánh 1-2-3) → đã sửa ở postprocess
+# - 3.5 và 3.1 là model CÓ suy luận: prompt dài hơn làm chúng suy luận ít đi và chép gạch xoá NHIỀU hơn
+#   (v2: 3.5 7,8% → 18,3%; 3.1 15,7% → 18,3%) → giữ prompt chung ngắn.
+# - gemma KHÔNG có tham số suy luận và chưa từng thử prompt dài → thêm đúng 2 điểm yếu riêng của nó
+#   (gạch xoá, dấu thanh). CHƯA kiểm chứng: chạy dev 60 ảnh trước khi chạy 721 (lệnh ở cuối file).
+# - thinking budget cho 3.5: dev 60 ảnh high 4,08% vs budget:24576 3,64% — trong ngưỡng nhiễu (~1 điểm),
+#   chưa đủ để đổi; muốn thử thì bỏ comment dòng thinking_level của 3.5.
+model_overrides:
+  gemini-3.5-flash-lite:
+    thinking_level: "budget:24576"   # dev 60 ảnh + crops: 2,98% (high: 3,50%); là TRẦN token suy luận, không ép dùng hết
+  gemma-4-26b-a4b-it: &gemma
+    tiling_prompts:
+      phieu_A: |
+        Ảnh 1 là toàn trang một phiếu trả lời viết tay dạng bảng. Các ảnh tiếp theo là TỪNG ô của phiếu đó, đã cắt sẵn
+        và phóng to, theo đúng thứ tự từ trên xuống. Hãy chép phần VIẾT TAY của từng ô: có bao nhiêu ảnh ô thì xuất
+        bấy nhiêu khối, khối thứ i ứng với ảnh ô thứ i, mỗi khối bắt đầu bằng "Câu <số>: ".
+        - <số>: số in sẵn ở cột trái của ô (ô ghi "Câu 11" → "Câu 11").
+        - Ô không có nét viết tay → chỉ ghi "Câu <số>:". Tuyệt đối không tự viết câu trả lời cho ô trống.
+        - GẠCH XOÁ: chữ có nét gạch ngang, gạch chéo, khoanh xoá hoặc tô đen đè lên là chữ đã bị xoá → BỎ HẲN,
+          không chép lại, kể cả khi vẫn đọc được. Chỉ chép phần người viết giữ lại.
+        - DẤU TIẾNG VIỆT: với mỗi chữ, nhìn kỹ trên ảnh phóng to dấu mũ/móc (â ă ê ô ơ ư đ) và dấu thanh
+          (sắc ´, huyền `, hỏi ˀ, ngã ~, nặng .) rồi mới chép; không bỏ dấu, không tự thêm dấu không có trong ảnh.
+        - Giữ nguyên chữ viết tắt, lỗi chính tả và lỗi kiến thức của người viết. Không đoán bừa.
+        - Công thức nằm trong câu chữ viết LaTeX bọc $...$; phân số \frac{}{}; mũi tên \rightarrow / \Rightarrow.
+        Chỉ trả về các khối "Câu ...", không giải thích, không markdown.
+      phieu_B: |
+        Ảnh 1 là toàn trang một phiếu bài làm viết tay. Các ảnh tiếp theo là TỪNG khối "Câu số" của phiếu đó, đã cắt
+        sẵn và phóng to, theo đúng thứ tự từ trên xuống. Hãy chép phần VIẾT TAY của từng khối: có bao nhiêu ảnh khối thì
+        xuất bấy nhiêu khối, khối thứ i ứng với ảnh khối thứ i, mỗi khối bắt đầu bằng "Câu <số>: ".
+        - <số>: số câu VIẾT TAY trong 2 ô vuông ở cột trái; 2 ô là 2 chữ số của MỘT số (ô "3" và ô "1" → "Câu 31",
+          không viết "3.1"). 2 ô vuông trống → "Câu ?:" (không tự đánh số 1, 2, 3).
+        - Khối không có bài làm → chỉ ghi "Câu <số>:". Tuyệt đối không tự viết bài làm cho khối trống.
+        - GẠCH XOÁ: chữ/dòng có nét gạch ngang, gạch chéo, khoanh xoá hoặc tô đen đè lên là đã bị xoá → BỎ HẲN,
+          không chép lại, kể cả khi vẫn đọc được. Chỉ chép phần người viết giữ lại.
+        - DẤU TIẾNG VIỆT: với mỗi chữ, nhìn kỹ dấu mũ/móc (â ă ê ô ơ ư đ) và dấu thanh trên ảnh phóng to rồi mới chép.
+        - Giữ nguyên lỗi của người viết, kể cả công thức sai; không giải bài. Không đoán bừa.
+        - Mỗi dòng viết tay là một dòng. Dòng thuần công thức viết LaTeX trần (không $); dòng lẫn chữ thì bọc phần
+          công thức bằng $...$; phân số \frac{}{}; mũi tên \rightarrow / \Rightarrow.
+        Chỉ trả về các khối "Câu ...", không giải thích, không markdown.
+  gemma-4-31b-it: *gemma
+
+system_instruction: |
+  Bạn là chuyên gia chép lại bài làm viết tay tiếng Việt (có công thức toán) thành văn bản số.
+  Chép trung thực: giữ nguyên từ ngữ, chữ viết tắt, lỗi chính tả và lỗi kiến thức của người viết; không sửa,
+  không thêm bớt, không đoán chữ không có nét trong ảnh. Định vị chính xác dấu thanh tiếng Việt.
+  Chỉ trả về nội dung theo định dạng được yêu cầu, không lời dẫn, không giải thích, không markdown.
+
+timeouts:
+  gemini-3.5-flash-lite: 120
+  gemini-3.1-flash-lite: 150
+  gemma-4-26b-a4b-it: 240
+  gemma-4-31b-it: 300
+  default: 180
+
+pricing:
+  gemini-3.1-flash-lite: {input: 0.10, output: 0.40}
+  gemini-3.5-flash-lite: {input: 0.10, output: 0.40}
+  gemini-3.6-flash: {input: 0.10, output: 0.40}
+  gemma-4-26b-a4b-it: {input: 0.15, output: 0.60}
+  gemma-4-31b-it: {input: 0.20, output: 0.80}
+  # "ensemble" dùng giá default nên cột chi phí của nó KHÔNG chính xác: chi phí thật = tổng 3 model thành phần.
+  default: {input: 0.30, output: 2.50}
+
+chunking:   # không dùng cho phiếu (chỉ để --tiling không đọc nhầm manifest bộ 100K)
+  cache_dir: "results_baigiai_v4/chunking"
+  detector_model: gemini-3.1-flash-lite
+
+tiling:
+  mode: crops            # crops = trang + từng ô cắt sẵn; tiles = trang + 2 nửa (cách cũ)
+  cache_dir: "results_baigiai_v4/tiling"
+  n_tiles: 2             # chỉ dùng khi quay về tiles
+  overlap_ratio: 0.15
+  prompts:
+    phieu_A: |
+      Ảnh 1 là toàn trang một phiếu trả lời viết tay dạng bảng. Các ảnh tiếp theo là TỪNG ô của phiếu đó, đã cắt sẵn
+      và phóng to, theo đúng thứ tự từ trên xuống. Hãy chép phần VIẾT TAY của từng ô: có bao nhiêu ảnh ô thì xuất
+      bấy nhiêu khối, khối thứ i ứng với ảnh ô thứ i, mỗi khối bắt đầu bằng "Câu <số>: ".
+      - <số>: số in sẵn ở cột trái của ô (ô ghi "Câu 11" → "Câu 11").
+      - Ô không có nét viết tay → chỉ ghi "Câu <số>:". Tuyệt đối không tự viết câu trả lời cho ô trống.
+      - Phân tích kỹ từng nét chữ, chữ số và dấu thanh tiếng Việt trên ảnh phóng to trước khi chép; dùng ảnh toàn
+        trang để hiểu ngữ cảnh. Không đoán bừa.
+      - Bỏ hẳn chữ bị gạch xoá hoặc tô đè. Giữ nguyên chữ viết tắt, lỗi chính tả và lỗi kiến thức của người viết.
+      - Công thức nằm trong câu chữ viết LaTeX bọc $...$; phân số \frac{}{}; mũi tên \rightarrow / \Rightarrow.
+      Chỉ trả về các khối "Câu ...", không giải thích, không markdown.
+    phieu_B: |
+      Ảnh 1 là toàn trang một phiếu bài làm viết tay. Các ảnh tiếp theo là TỪNG khối "Câu số" của phiếu đó, đã cắt
+      sẵn và phóng to, theo đúng thứ tự từ trên xuống. Hãy chép phần VIẾT TAY của từng khối: có bao nhiêu ảnh khối thì
+      xuất bấy nhiêu khối, khối thứ i ứng với ảnh khối thứ i, mỗi khối bắt đầu bằng "Câu <số>: ".
+      - <số>: số câu VIẾT TAY trong 2 ô vuông ở cột trái (không lấy từ cột ô tròn tô); 2 ô vuông trống → "Câu ?:".
+      - Khối không có bài làm → chỉ ghi "Câu <số>:". Tuyệt đối không tự viết bài làm cho khối trống.
+      - Phân tích kỹ từng nét chữ, chữ số, ký hiệu và dấu thanh trên ảnh phóng to trước khi chép. Không đoán bừa.
+      - Bỏ hẳn chữ/dòng bị gạch xoá hoặc tô đè. Giữ nguyên lỗi của người viết, kể cả công thức sai; không giải bài.
+      - Mỗi dòng viết tay là một dòng. Dòng thuần công thức viết LaTeX trần (không $); dòng lẫn chữ thì bọc phần
+        công thức bằng $...$; phân số \frac{}{}; mũi tên \rightarrow / \Rightarrow.
+      Chỉ trả về các khối "Câu ...", không giải thích, không markdown.
+    phieu_A__tiles: |
+      Dưới đây là ảnh toàn trang một phiếu trả lời viết tay dạng bảng và 2 ảnh phóng to nửa trên / nửa dưới
+      (vùng gối đầu giữa 2 nửa: không đọc lặp). Chép phần VIẾT TAY của từng ô theo thứ tự, mỗi ô bắt đầu bằng
+      "Câu <số in sẵn>: "; ô không có nét viết tay → chỉ "Câu <số>:". Phân tích kỹ từng nét và dấu thanh.
+      Bỏ chữ bị gạch xoá; giữ nguyên chữ viết tắt và lỗi của người viết. Công thức trong câu chữ viết LaTeX bọc $...$.
+      Chỉ trả về các khối "Câu ...".
+    phieu_B__tiles: |
+      Dưới đây là ảnh toàn trang một phiếu bài làm viết tay (3 khối "Câu số") và 2 ảnh phóng to nửa trên / nửa dưới
+      (vùng gối đầu: không đọc lặp). Chép từng khối theo thứ tự, mỗi khối bắt đầu bằng "Câu <số câu viết tay trong
+      2 ô vuông>: " (ô vuông trống → "Câu ?:"); khối trống → chỉ "Câu <số>:". Bỏ chữ bị gạch xoá; giữ nguyên lỗi của
+      người viết. Dòng thuần công thức viết LaTeX trần; dòng lẫn chữ bọc công thức bằng $...$. Chỉ trả về các khối "Câu ...".
+    default: |
+      Ảnh 1 là toàn trang một phiếu trả lời viết tay, các ảnh sau là phần phóng to. Chép phần viết tay của từng câu
+      theo thứ tự, mỗi câu bắt đầu bằng "Câu <số>: " (câu trống chỉ "Câu <số>:"). Bỏ chữ bị gạch xoá. Công thức viết
+      LaTeX. Chỉ trả về các khối "Câu ...".
+
+output:
+  dir: "results_baigiai_v4"
+  raw_subdir: "raw"
+  reports_subdir: "reports"
+
+# Thử prompt riêng của gemma trên 60 ảnh dev trước (rồi so với results_exp/gemma26_tiling_v1 = prompt chung):
+#   python run_benchmark.py --config config_baigiai_v4.yaml --tiling --models gemma-4-26b-a4b-it --curated data/baigiai/dev_ids.txt

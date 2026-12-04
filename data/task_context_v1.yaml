@@ -1,0 +1,156 @@
+# Bối cảnh đề bài dựng lại cho các đề dev/test (gt_v3), dùng chèn vào câu nhắc OCR.
+# Nguồn: đọc phân cụm câu trả lời của sinh viên (2026-11-28) vì phiếu không in đề và không có bản đề gốc.
+# Quy tắc: CHỈ ghi chủ đề, dạng câu hỏi, DỮ KIỆN của đề và ký hiệu. KHÔNG ghi kết quả, đáp án, bước giải
+# hay giá trị sinh viên tính ra (tránh lộ đáp án vào phép đo và tránh mô hình "chép đề"/"giải hộ").
+# Số câu (Câu 11..15) bị đảo giữa các sinh viên nên bối cảnh gắn với cả đề, không gắn với số câu.
+# Khoá: "lopNN/baiNN". chu_de: môn/chủ đề; de_bai: danh sách dạng câu hỏi; ky_hieu: "ký hiệu: nghĩa (không nhầm với …)".
+
+lop04/bai01:
+  chu_de: "Tối ưu hoá: bài toán tối ưu, infimum, miền khả thi, hàm lồi, chính quy hoá"
+  de_bai:
+    - "Xét infimum của f(x) = (x+1)^2 trên miền mở x ∈ (0,2): infimum bằng bao nhiêu, có đạt được không; nhận xét một kết luận của sinh viên về hàm lồi chặt và miền khả thi."
+    - "So sánh bài toán min_w J(w) và min_w J_reg(w) với J_reg(w) = J(w) + 3w^2: có phải dạng tương đương không, nghiệm tối ưu thay đổi thế nào."
+    - "Một số câu chỉ yêu cầu ghi một giá trị số (có thể âm)."
+  ky_hieu:
+    - "J(w), J_{reg}(w): hàm mục tiêu và bản có chính quy hoá"
+    - "w, w^{*}: biến và nghiệm tối ưu (w không phải ω)"
+    - "inf, p^{*}: infimum / giá trị tối ưu"
+    - "(0,2): miền mở; miền khả thi, lồi, lồi chặt, đóng, bị chặn"
+
+lop04/bai02:
+  chu_de: "Tối ưu có ràng buộc: hàm Lagrange, đối ngẫu, điều kiện KKT, Slater, phương pháp hàm phạt, Newton cho bài toán có ràng buộc đẳng thức"
+  de_bai:
+    - "Bài toán min (x+2)^2 với ràng buộc (x-1)(x-3) ≤ 0: lập L(x,λ), hàm đối ngẫu g(λ), giải bài toán đối ngẫu, so sánh p^{*} và d^{*}."
+    - "Hai ràng buộc f_1, f_2 là hai hình tròn bán kính 1 tâm (2,1) và (2,-1), hàm mục tiêu f_0(x) = x_1^2 + x_2^2: tập khả thi, x^{*}, p^{*}, điều kiện Slater, kiểm tra KKT qua ∇f_0, ∇f_1, ∇f_2."
+    - "Bài toán min f(u) = 1/2(u_1^2 + 2u_2^2 + 3u_3^2) với u_1 + u_2 + u_3 = 6: lập L(u,η), hệ KKT dạng ma trận [W A^T; A 0][d; η] = [-g; 0] với A = [1,1,1], tìm bước d."
+    - "Hàm phạt φ(x) = x_1^2 + x_2^2 + (max{0, 4 - x_1 - 2x_2})^2: tìm x̃ cực tiểu; so với L(x,λ) = x_1^2 + x_2^2 + λ(4 - x_1 - 2x_2), g(λ), p^{*}."
+    - "Hàm f trên dom f, tập mức S = {x ∈ dom f : f(x) ≤ f(x_0)}, ∇^2 f, trị riêng, tính đóng của S, hội tụ của phương pháp gradient với bước t_k."
+  ky_hieu:
+    - "λ (\\lambda): nhân tử Lagrange — KHÔNG đọc thành R, v, l, X"
+    - "η (\\eta) hoặc μ (\\mu): nhân tử của ràng buộc đẳng thức; một số bài viết n — chép đúng nét"
+    - "L(x,λ), L(u,η): hàm Lagrange; g(λ): hàm đối ngẫu; p^{*}, d^{*}: giá trị tối ưu primal/đối ngẫu"
+    - "x^{*}, x̃ (\\tilde{x}): nghiệm; φ (\\phi): hàm phạt; ∇, ∇^2: gradient, Hessian"
+    - "u_1, u_2, u_3, d, W, A, g: biến, bước Newton, ma trận, gradient"
+    - "f_0, f_1, f_2, dom f, KKT, Slater"
+
+lop05/bai01:
+  chu_de: "Xử lý dữ liệu lớn: sắp xếp ngoài theo khối, MapReduce, giới hạn bộ nhớ"
+  de_bai:
+    - "Tính tổng chi phí đọc/ghi (đơn vị khối) của thuật toán xử lý ngoài qua nhiều lượt."
+    - "Reduce tìm giá trị lớn nhất khởi tạo b = 0, cập nhật b = max(b, x): tìm lỗi khi tệp chỉ có số âm và cách sửa."
+    - "Chương trình có giới hạn bộ nhớ 64 MB, các bộ đệm 32 MB, 16 MB, 8 MB, xử lý tệp 20 GB, kết quả ghi dần ra đĩa: nhận xét kết luận 'vượt giới hạn bộ nhớ'."
+    - "Thời gian một công việc MapReduce: phân phối + map (các máy A, B, C chạy song song) + truyền dữ liệu + reduce."
+    - "Một số câu chỉ ghi một con số (số khối, số giây, số phép cộng)."
+  ky_hieu:
+    - "b, x, max(b, x): biến của hàm reduce"
+    - "T_{map}, T_{reduce}, T_{truyền}: các thành phần thời gian"
+    - "MB, GB, khối, giây"
+
+lop05/bai02:
+  chu_de: "Khai phá dữ liệu web: PageRank, PageRank có dịch chuyển ngẫu nhiên (teleport), PageRank theo chủ đề, PageRank bằng MapReduce"
+  de_bai:
+    - "Đồ thị các trang P, Q, R, S (có bài thêm T), n = 5, hệ số β: viết phương trình r_P, r_Q, r_R, r_S theo β; trang R tự trỏ về chính nó; xét r_R và điều kiện của β."
+    - "PageRank theo chủ đề trên đồ thị A, B, C, tập dịch chuyển S_1 = {B}, vector v = (0,1,0)^T, β = 1/2: tính r^{(1)}; kết hợp hai chủ đề với trọng số w: q = w·r_1 + (1-w)·r_2."
+    - "Đồ thị có nút cụt (dead end): khối lượng rò rỉ δ, r^{1} = βM_0 r^{0} + ..., độ thay đổi Δ_0 = Σ|r_i^{1} - r_i^{0}|."
+    - "PageRank bằng MapReduce trên đồ thị A, B, C, D: bản ghi (nút, bậc ra, [danh sách đích]); khối M_{12} (nguồn C, D tới đích A, B); dung lượng khối tính bằng byte; Map phát (đích, r/bậc ra); Combine."
+  ky_hieu:
+    - "r, r_A, r_P, r^{(1)}, r^{1}: vector/điểm PageRank — chữ r, KHÔNG đọc thành v hay R (một số bài dùng λ thay r)"
+    - "β (\\beta): hệ số dịch chuyển — KHÔNG đọc thành B hoặc 8"
+    - "M, M_0, M_{12}: ma trận chuyển / khối; v, v_1, v_2: vector dịch chuyển; w, q: trọng số và PageRank kết hợp"
+    - "δ (\\delta), Δ (\\Delta): rò rỉ và độ thay đổi; n: số trang"
+    - "P, Q, R, S, T và A, B, C, D: tên các trang (chữ in hoa)"
+
+lop07/bai01:
+  chu_de: "Lập trình Python/NumPy: tập hợp, chỉ số mảng và mặt nạ, kiểu số nguyên tràn số"
+  de_bai:
+    - "Hai tập quy_1, quy_2: viết biểu thức đếm phần tử thuộc đúng một trong hai tập (hiệu đối xứng) và các câu hỏi giá trị số."
+    - "x là mảng NumPy, mask = x > 5, v = x[::-1]; lệnh v[mask] = 0 chọn sai ô: giải thích và sửa."
+    - "so_ban kiểu int8, (so_ban + 60).astype(numpy.int16) cho kết quả sai: giải thích tràn số và sửa."
+  ky_hieu:
+    - "quy_1, quy_2, mask, v, x, so_ban: tên biến code — giữ nguyên chữ cái và dấu gạch dưới, KHÔNG thêm dấu tiếng Việt"
+    - "int8, int16, astype, numpy, len, [::-1], |, &, ^, -: toán tử Python"
+
+lop11/bai01:
+  chu_de: "Lập trình Python: tham chiếu và sao chép danh sách, xử lý dữ liệu lỗi khi tính trung bình"
+  de_bai:
+    - "gia_kiem_thu = gia_goc rồi gọi gia_kiem_thu.append(-1): rủi ro với gia_goc và cách sửa (copy)."
+    - "Hàm chuyển chuỗi giá thành số; với chuỗi hỏng trả về 0 thay vì None: ảnh hưởng tới giá trung bình sum(gia)/len(gia)."
+    - "Một số câu chỉ ghi một giá trị số."
+  ky_hieu:
+    - "gia_goc, gia_kiem_thu, gia: tên biến code — giữ nguyên dạng không dấu và dấu gạch dưới (KHÔNG viết thành giá_gốc, gia-goc)"
+    - "append, copy(), None, len, sum, mean: hàm/giá trị Python"
+
+lop14/bai01:
+  chu_de: "Nhập môn trí tuệ nhân tạo: tác tử, môi trường, tìm kiếm trạng thái, bài toán thị giác máy"
+  de_bai:
+    - "Hệ thống phát hiện vết nứt linh kiện chỉ dùng phân loại ảnh: cần bổ sung tác vụ nào (định vị/phân vùng) để máy sửa chữa biết vị trí vết nứt."
+    - "Kỹ thuật chọn hành động của tác tử Pac-man (biết sơ đồ mê cung) có dùng được cho rô-bốt hút bụi chỉ có cảm biến va chạm, không biết sơ đồ căn nhà không."
+    - "Kế hoạch đi qua hành lang H nhưng H bị chặn: tác tử cần làm gì."
+    - "Cây tìm kiếm với các trạng thái S, A, B, C, G: số hành động/số nút của lời giải."
+  ky_hieu:
+    - "S, A, B, C, G, H: tên trạng thái/hành lang (chữ in hoa)"
+    - "Pac-man, rô-bốt hút bụi, tác tử, cảm biến va chạm"
+
+lop14/bai02:
+  chu_de: "Trí tuệ nhân tạo: tìm kiếm A*, heuristic chấp nhận được/nhất quán, minimax, cắt tỉa alpha-beta"
+  de_bai:
+    - "Heuristic h với h(u) và chi phí thật h^{*}(u): h có chấp nhận được không, ảnh hưởng tới kết quả A*."
+    - "Kiểm tra tính nhất quán của h chỉ trên một số lần chạy có đủ kết luận cho toàn đồ thị không."
+    - "Cây minimax: áp phép biến đổi f(x) = 3x + 2 lên giá trị lá thì hành động được chọn có đổi không."
+    - "Cắt tỉa alpha-beta: phép cắt tại nút MIN có giữ nguyên giá trị tại gốc không; số nút được xét."
+  ky_hieu:
+    - "h, h^{*}, g, f: heuristic, chi phí thật, chi phí đã đi, f = g + h"
+    - "α (\\alpha), β (\\beta): cận alpha-beta; MIN, MAX: loại nút"
+    - "A^{*}: thuật toán A sao"
+
+lop17/bai01:
+  chu_de: "Nhập môn trí tuệ nhân tạo: tác tử và môi trường, tìm kiếm BFS, so sánh heuristic"
+  de_bai:
+    - "Hệ thống dự báo nhiệt độ phòng chỉ ghi kết quả vào tệp: vì sao chưa phải tác tử điều khiển nhiệt độ."
+    - "Đổi chi phí mọi cạnh thành cùng một giá trị: BFS có mất bảo đảm tìm đường chi phí nhỏ nhất không."
+    - "Heuristic H_1 mở rộng nhiều nút, mỗi nút 0,1 ms; H_2 mở rộng ít nút hơn, mỗi nút 10 ms: so sánh tổng thời gian."
+    - "Một số câu chỉ ghi số bước/số nút."
+  ky_hieu:
+    - "H_1, H_2: hai heuristic; BFS, A^{*}; ms: mili giây"
+
+lop17/bai02:
+  chu_de: "Trí tuệ nhân tạo: tìm kiếm cục bộ (bài toán quân hậu, giải thuật di truyền), heuristic, A*, minimax và alpha-beta"
+  de_bai:
+    - "Bài toán 8 quân hậu: liệt kê các cặp hậu tấn công nhau, h, độ thích nghi f = 28 - h; lai ghép hai chuỗi 8 chữ số tạo con; đột biến; leo đồi bị kẹt cực trị địa phương, khởi động lại ngẫu nhiên."
+    - "Đồ thị S, A, B, D, G: tính h^{*}(n), hằng số c nhỏ nhất để h(n) ≤ h^{*}(n) + c; chạy A* với g, f."
+    - "Rô-bốt trên lưới: heuristic khoảng cách Manhattan h(P) = |x_1 - x_2| + |y_1 - y_2|, h có chấp nhận được không."
+    - "Cây trò chơi với các nút K, L, M, R: giá trị minimax, cắt tỉa alpha-beta, thứ tự duyệt lá."
+  ky_hieu:
+    - "h, h^{*}, c, g, f; S, A, B, D, G, P; K, L, M, R: tên nút (chữ in hoa)"
+    - "α (\\alpha), β (\\beta), MIN, MAX"
+
+lop19/bai01:
+  chu_de: "Cấu trúc dữ liệu C/C++: con trỏ và tham chiếu, danh sách liên kết, kích thước bộ nhớ (byte)"
+  de_bai:
+    - "Các biến r, s, saved trỏ/tham chiếu tới nút của danh sách chứa \"A\", \"B\", \"C\"; sau remove front, trạng thái của r, s, saved."
+    - "Tính kích thước bộ nhớ (byte) của cấu trúc; nhiều câu chỉ ghi một con số."
+  ky_hieu:
+    - "r, s, saved: tên biến; \"A\", \"B\", \"C\": giá trị nút; null; &: tham chiếu"
+    - "byte: đơn vị bộ nhớ"
+
+lop22/bai01:
+  chu_de: "Học sâu: lan truyền ngược qua max-pooling, số tham số và FLOPs của mạng CNN, hàm mất mát khả vi"
+  de_bai:
+    - "Lan truyền ngược qua max-pooling: phần tử nào của X nhận gradient khác 0 và bằng bao nhiêu."
+    - "Hai nhóm lớp conv1–conv5 và fc6–fc8 (số tham số tính bằng triệu, chi phí tính bằng FLOPs): chọn nhóm nào để giảm kích thước mô hình, nhóm nào để giảm chi phí tính toán."
+    - "Dùng trực tiếp lỗi phân loại 0-1 làm hàm mục tiêu: vì sao không huấn luyện bằng gradient được và cách xử lý (hàm mất mát thay thế như cross-entropy, hinge, logistic)."
+    - "Một số câu chỉ ghi một giá trị số."
+  ky_hieu:
+    - "X, X_{12}: ma trận đầu vào và phần tử hàng 1 cột 2; L: hàm mất mát; ∂L/∂x"
+    - "conv1–conv5, fc6–fc8, FLOPs, triệu tham số, gradient, ResNet"
+
+lop23/bai01:
+  chu_de: "Học sâu: đồ thị tính toán và quy tắc chuỗi, chính quy hoá L2 và overfitting, kiến trúc ResNeXt"
+  de_bai:
+    - "Đồ thị tính toán với a, b → h → p, q → e: tính ∂e/∂a tại a = 2, b = -1; gradient tại h nhận đóng góp từ hai nhánh h → p → e và h → q → e."
+    - "So sánh cấu hình A và B (training loss, validation loss) trước và sau chính quy hoá L2: cấu hình nào bị overfitting, nên ưu tiên cấu hình nào."
+    - "Trục thiết kế mới của ResNeXt (cardinality, số nhánh) và ý nghĩa so với tăng chiều sâu/chiều rộng."
+    - "Một số câu chỉ ghi một giá trị số (kích thước đầu ra, số tham số, giá trị J(w))."
+  ky_hieu:
+    - "a, b, h, p, q, e: các nút của đồ thị tính toán; ∂ (\\partial): đạo hàm riêng, ví dụ \\frac{\\partial e}{\\partial a}"
+    - "L_2, J(w), cardinality, depth, width, block"

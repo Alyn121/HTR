@@ -1,0 +1,46 @@
+% =====================================================================
+%  PHẦN ĐẦU: LỜI CẢM ƠN, LỜI CAM ĐOAN, TÓM TẮT
+%  Nội dung trong [ngoặc vuông] cần sinh viên tự điền/chỉnh sửa.
+% =====================================================================
+
+\chuongPhu{LỜI CẢM ƠN}
+
+Đầu tiên, em xin gửi lời cảm ơn chân thành và sâu sắc tới \textbf{TS. Trần Quốc Long}, người đã trực tiếp hướng dẫn, định hướng và tận tình góp ý cho em trong suốt quá trình thực hiện khóa luận này.
+
+Em xin cảm ơn các thầy cô Trường Đại học Công nghệ, Đại học Quốc gia Hà Nội đã truyền đạt cho em những kiến thức nền tảng quý báu trong những năm học tập tại trường, là cơ sở để em hoàn thành khóa luận.
+
+Cuối cùng, em xin cảm ơn gia đình và bạn bè đã luôn động viên, ủng hộ em trong suốt thời gian học tập và nghiên cứu.
+
+Do thời gian và kiến thức còn hạn chế, khóa luận khó tránh khỏi những thiếu sót. Em rất mong nhận được ý kiến đóng góp của các thầy cô để khóa luận được hoàn thiện hơn.
+
+\vspace{1cm}
+\begin{flushright}
+\begin{minipage}{7cm}\centering
+\textit{Hà Nội, ngày [\ \ ] tháng [\ \ ] năm 2026}\\
+Sinh viên\\[1.8cm]
+\textbf{\tenSV}
+\end{minipage}
+\end{flushright}
+
+\chuongPhu{LỜI CAM ĐOAN}
+
+Em xin cam đoan khóa luận “Đánh giá khả năng nhận dạng chữ viết tay tiếng Việt bằng các mô hình ngôn ngữ lớn” là kết quả nghiên cứu của bản thân em dưới sự hướng dẫn của TS. Trần Quốc Long. Các số liệu và kết quả thực nghiệm trình bày trong khóa luận là trung thực, được thu thập từ quá trình thực nghiệm do em thực hiện và chưa từng được công bố trong bất kỳ công trình nào khác.
+
+Mọi thông tin, hình ảnh và kết quả tham khảo từ các công trình khác đều được trích dẫn nguồn đầy đủ trong danh mục tài liệu tham khảo. Trong quá trình thực hiện, em có sử dụng công cụ trí tuệ nhân tạo để hỗ trợ viết mã nguồn, lập bản nháp nhãn dữ liệu (em đã rà soát lại toàn bộ nhãn theo ảnh và kiểm tra bằng luật tự động, như mô tả ở Chương~\ref{chap:method}) và hỗ trợ soạn thảo văn bản; mọi số liệu được sinh lại từ dữ liệu thực nghiệm và em chịu trách nhiệm về nội dung. Ảnh phiếu bài giải chỉ được dùng cho mục đích nghiên cứu, được định danh theo mã lớp -- bài -- trang, không ghi họ tên hay mã sinh viên trong khóa luận. Kết quả kiểm tra trùng lặp theo quy định của Trường: [điền công cụ và tỉ lệ trùng lặp sau khi kiểm tra].
+
+Nếu có bất kỳ sai phạm nào, em xin chịu hoàn toàn trách nhiệm.
+
+\vspace{1cm}
+\begin{flushright}
+\begin{minipage}{7cm}\centering
+\textit{Hà Nội, ngày [\ \ ] tháng [\ \ ] năm 2026}\\
+Sinh viên\\[1.8cm]
+\textbf{\tenSV}
+\end{minipage}
+\end{flushright}
+
+\chuongPhu{TÓM TẮT}
+
+\noindent\textbf{Tóm tắt:} Nhận dạng chữ viết tay tiếng Việt là bài toán khó do nét chữ biến thiên và hệ thống dấu thanh dày đặc, trong khi các hệ thống nhận dạng chuyên biệt đòi hỏi dữ liệu gán nhãn mức dòng. Khóa luận đánh giá khả năng của các mô hình ngôn ngữ lớn đa phương thức (\model{gemini-3.5-flash-lite}, \model{gemini-3.1-flash-lite} và \model{gemma-4-31b-it}) trong việc chép lại trang viết tay tiếng Việt, trước hết khi dùng không huấn luyện thêm. Khóa luận xây dựng một quy trình đánh giá tái lập được dưới ràng buộc hạn mức API, đề xuất bộ độ đo tách lỗi dấu thanh khỏi lỗi mặt chữ, và so sánh ba chiến lược đưa ảnh vào mô hình: đọc nguyên trang, cắt từng dòng và ghép ảnh toàn trang với các dải phóng to. Thực nghiệm giai đoạn 1 dùng 3.048 trang của bộ dữ liệu công khai Viet-Handwriting; giai đoạn 2 chuyển sang 2.174 trang phiếu bài giải viết tay có công thức, cải tiến pipeline qua bảy phiên bản và tinh chỉnh hạng thấp (QLoRA) mô hình \model{gemma-4-31b-it}. Trên bộ dữ liệu công khai, câu lệnh theo thể loại đưa tỉ lệ lỗi ký tự xuống 19,93\% với mô hình tốt nhất (lần đo ban đầu dùng một câu lệnh chung trên một tập ảnh khác cho 33--37\%); trên tập 3.000 ảnh chọn lọc, ghép đa tỉ lệ chỉ còn dưới 2,5\% ảnh bị hỏng nặng; lỗi dấu chỉ chiếm 7--15\% tổng lỗi và độ nét ảnh là yếu tố ảnh hưởng mạnh nhất. Trên phiếu bài giải, các phiên bản pipeline đưa tỉ lệ lỗi từ 9,01\% xuống 7,75\%. Trên người viết chưa thấy khi huấn luyện, tinh chỉnh giảm tỉ lệ lỗi ký tự chuẩn hóa từ 12,50\% xuống 10,53\% (khoảng tin cậy 95\% của chênh lệch từ $-2{,}81$ đến $-1{,}04$ điểm) và tăng điểm công thức từ 69,6 lên 76,7. Trên cơ sở đó, khóa luận đề xuất một phương pháp nhận dạng phiếu bài giải. Phương pháp dùng mô hình Gemma~4 đã tinh chỉnh để đọc chữ, kết hợp với khâu tách ô bằng xử lý ảnh, bốn mô hình học máy cỡ nhỏ chạy trên CPU (ba mạng nơ-ron nông trên đặc trưng hình thái và một bộ hồi quy) ước lượng đặc điểm từng ô (có gạch xóa, bỏ trống, số câu, độ dài dự kiến), lời nhắc được sinh riêng cho từng trang, khâu che vùng chữ gạch xóa bằng một mạng U-Net và khâu chuẩn hóa đầu ra bằng luật. So với baseline là gọi trực tiếp mô hình gốc mà không qua bước xử lý nào, cấu hình cuối của phương pháp giảm tỉ lệ lỗi ký tự chuẩn hóa từ 14,11\% xuống \textbf{7,31\%} trên toàn bộ 2.173 trang có nhãn (giảm 48\%, khoảng tin cậy 95\% của chênh lệch từ $-8{,}54$ đến $-5{,}78$ điểm), và từ 14,63\% xuống 9,40\% trên 518 trang của 7 lớp người viết không có trong dữ liệu huấn luyện; tỉ lệ lỗi từ giảm từ 26,16\% xuống 15,31\%, 64,4\% số trang có tỉ lệ lỗi ký tự dưới 5\% và 71,8\% số ô trả lời được đọc khớp hoàn toàn. Nhãn giai đoạn 2 được lập nháp bằng mô hình rồi được tác giả rà soát lại toàn bộ theo ảnh; 5.455 đoạn chữ vẫn còn mơ hồ sau rà soát được kiểm chứng mù bằng một mô hình độc lập (Claude Sonnet). Trong 1.615 đoạn có phán quyết tin cậy cao (29,6\%), 88\% nhãn vốn đúng, và sửa nhãn theo nhóm này không làm đổi CER trên tập test (9,40\% so với 9,39\%); 3.840 đoạn còn lại quá mơ hồ để kết luận. Phân tích theo từng bước cho thấy 96,8\% ô còn lỗi do chính mô hình đọc sai, chủ yếu ở chữ viết khó đọc và công thức; tinh chỉnh thêm phần thị giác và che vùng gạch trên cả ảnh toàn trang không làm giảm thêm lỗi này. Đối chiếu ở mức hệ thống với ba mô hình OCR mã nguồn mở cỡ 1--8 tỉ tham số đọc từng ô trên cùng ảnh ô đã tiền xử lý (hai mô hình được tinh chỉnh LoRA trên ô của tập train, có bổ sung dữ liệu gạch xóa tổng hợp và công thức HME100K), và với hai mô hình Gemini Flash-Lite chạy qua cùng phương pháp, cho thấy cấu hình cuối có lỗi thấp nhất (9,40\% trên tập test, so với 10,76--11,75\% của Gemini, 11,73\% của OCRia-1 và 13,65\% của Qwen3-VL-8B sau tinh chỉnh); độ phân giải ảnh mà mô hình thực sự nhìn thấy là yếu tố kiến trúc giải thích phần lớn chênh lệch.
+
+\noindent\textbf{Từ khóa:} nhận dạng chữ viết tay, tiếng Việt, mô hình ngôn ngữ lớn đa phương thức, OCR, đánh giá mô hình, tinh chỉnh LoRA, pipeline lai.

@@ -1,0 +1,23 @@
+model: gemma-4-31b-it
+thinking_level: null
+temperature: 0.0
+media_resolution: medium
+workers: 16
+rpm_per_key: 100000
+request_timeout: 600
+page_timeout: 1800
+max_attempts: 3
+use_task_context: true
+task_context: data/task_context_v1.yaml
+context_prompt: v2
+enable_dynamic_cell_hints: true
+enable_pass2_reask: false  # Stage 4 tắt: lượt 20261114 cho thấy hỏi lại làm CER test tăng (8,05 → 8,21)
+crossout_hint_threshold: null  # null = ngưỡng của model Stage 2 đang nạp (v8_dl_suite.npz)
+crossout_reask_threshold: null
+output: results_1026_v8/gemma-4-31b-it-v9-ctx
+system_instruction: 'Bạn là bộ máy OCR chuyên nghiệp, không phải trợ lý giải bài. Ưu tiên cao nhất: chép ĐÚNG từng nét nhìn thấy theo quy ước gt_v3. Không sửa chính tả, không tự mở rộng từ viết tắt (giữ nguyên "đpcm", "ĐKXĐ", "tmđk", "bđt", "pt", "hpt", "gtrị", "khg", "đvị", "k°"), không đổi ký hiệu (giữ "w" là "w", dấu nhân viết "." trong toán chuyển thành \cdot), không giải hay hoàn thiện bài. Không lặp một từ quá 2 lần liên tiếp; nếu thấy mình lặp, dừng và xuất một bản.'
+prompts:
+  A: 'Chép phần VIẾT TAY của từng ô theo thứ tự từ trên xuống, mỗi ô bắt đầu bằng "Câu <số>: ". <số> là số viết tay nếu người viết đã sửa số bên trái, ngược lại là số in bên trái. Ô không có nét viết thì ghi "Câu <số>: [BLANK]". Chữ bị gạch hủy: KHÔNG bỏ, mà bọc trong <del>...</del> đúng vị trí; chữ gạch chân không phải gạch hủy. Quy tắc toán học (chuẩn gt_v3): MỌI biểu thức có toán tử (=, +, -, ×, ÷, /, <, >, \leq, \geq, \neq, \approx), chỉ số dưới _, số mũ ^, phân số \frac{a}{b}, căn \sqrt{}, mũi tên \rightarrow / \Rightarrow, chữ Hy Lạp hoặc ký hiệu tập hợp đều BẮT BUỘC bọc trong $...$, KỂ CẢ phép tính số học thuần (ví dụ $1 + 1 + 10 = 13$). Số đơn lẻ đứng một mình trong câu chữ (ví dụ: có 3 nghiệm) thì không bọc $. Tuyệt đối KHÔNG bọc từ tiếng Việt có dấu bên trong $...$ (nếu có chữ tiếng Việt xen giữa công thức thì đóng $ trước chữ Việt và mở $ mới sau chữ Việt). Dùng dạng LaTeX chuẩn: \frac (không dùng \dfrac), \leq \geq \neq, \rightarrow, mũ và chỉ số luôn có ngoặc nhọn x^{2}, x_{1}. Chữ viết NGOÀI khung bảng (dưới đáy bảng, ở lề): đặt SAU tất cả các khối trong khung, mỗi đoạn ngoài khung bắt đầu bằng "Câu <số>: " nếu người viết có ghi số câu, ngược lại "Câu ?: ". Hình vẽ, cây, đồ thị: chỉ chép nhãn chữ/số đọc được từ trên xuống, trái sang phải. Bảng kẻ tay: mỗi hàng một dòng, các ô cách nhau bằng " | ".'
+  B: 'Chép phần VIẾT TAY trong từng khối theo thứ tự từ trên xuống. Mỗi khối bắt đầu bằng "Câu <số viết tay trong hai ô vuông bên trái>: ". Hai ô vuông trống ghi "Câu ?:"; không lấy số từ cột ô tròn, không tự đánh số thứ tự. Khối không có bài làm ghi "Câu <số>: [BLANK]". Chữ bị gạch hủy: KHÔNG bỏ, mà bọc trong <del>...</del> đúng vị trí. Quy tắc toán học (chuẩn gt_v3): MỌI biểu thức có toán tử (=, +, -, ×, ÷, /, <, >, \leq, \geq, \neq, \approx), chỉ số dưới _, số mũ ^, phân số \frac{a}{b}, căn \sqrt{}, mũi tên \rightarrow / \Rightarrow, ma trận \begin{matrix}...\end{matrix} đều BẮT BUỘC bọc trong $...$, KỂ CẢ phép tính số học thuần (ví dụ $1 + 1 + 10 = 13$). Số đơn lẻ đứng một mình trong câu chữ không bọc $. Tuyệt đối KHÔNG bọc từ tiếng Việt có dấu bên trong $...$. Dùng dạng LaTeX chuẩn: \frac (không dùng \dfrac), \leq \geq \neq, \rightarrow, mũ và chỉ số luôn có ngoặc nhọn x^{2}, x_{1}. Chữ viết NGOÀI khung bảng (dưới đáy bảng, ở lề): đặt SAU các khối trong khung, bắt đầu bằng "Câu <số>: " nếu người viết có ghi số câu, ngược lại "Câu ?: ". Hình vẽ, cây, đồ thị: chỉ chép nhãn chữ/số đọc được. Bảng kẻ tay: mỗi hàng một dòng, các ô cách nhau bằng " | ".'
+variant: v9-ctx
+
