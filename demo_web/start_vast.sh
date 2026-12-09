@@ -12,6 +12,19 @@ MERGED=/content/merged_gemma_$TAG               # cùng chỗ notebook a100_all 
 ADAPTER=/content/drive/MyDrive/KLTN/ft_lora/$TAG/adapter
 export HF_HOME=/content/hf_cache PYTHONUTF8=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 export HF_TOKEN=${HF_TOKEN:-$(cat ~/.secrets/HF_TOKEN 2>/dev/null || true)}
+# Bản đã gộp sẵn trên Hugging Face (repo công khai, mỗi mô hình một thư mục): tải ~62 GB thay vì tải gốc + gộp. "" = tắt.
+export DEMO_HF_REPO=${DEMO_HF_REPO-unclelake/HTR}
+HF_SUB=gemma-4-31b-it-lora-merged
+
+if [ ! -f "$MERGED/config.json" ] && [ -n "$DEMO_HF_REPO" ]; then
+  echo "[demo] tải Gemma đã gộp sẵn từ $DEMO_HF_REPO/$HF_SUB"
+  if HF_XET_HIGH_PERFORMANCE=1 /venv/main/bin/hf download "$DEMO_HF_REPO" --include "$HF_SUB/*" --local-dir /content/htr_hf --quiet \
+      && [ -f "/content/htr_hf/$HF_SUB/config.json" ]; then
+    ln -sfn "/content/htr_hf/$HF_SUB" "$MERGED"
+  else
+    echo "[demo] chưa tải được từ HF → gộp từ adapter như cũ"
+  fi
+fi
 
 if [ ! -f "$MERGED/config.json" ]; then
   [ -f "$ADAPTER/adapter_config.json" ] || { echo "thiếu adapter $ADAPTER"; exit 1; }

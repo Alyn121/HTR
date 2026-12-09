@@ -50,6 +50,21 @@ NAMES = {"gemma": "Gemma 4 31B + LoRA · pipeline đề xuất", "qwen3_vl_8b": 
          "lightonocr_3_1b_hr": "LightOnOCR-3-1B HR + LoRA", "jev": "AI Judge JEV 2B (chấm tin cậy + Best-of-N)",
          "jev_best": "Best-of-N · JEV chọn"}
 JEV_ADAPTER = Path(os.environ.get("DEMO_JEV", "/content/drive/MyDrive/KLTN/ft_lora/jev_vi_htr_v2"))
+# Bản đã gộp sẵn LoRA trên Hugging Face (mỗi mô hình một thư mục con). "" = chỉ dùng adapter trên Drive như cũ.
+HF_REPO = os.environ.get("DEMO_HF_REPO", "unclelake/HTR")
+HF_SLUG = {"qwen3_vl_8b": "qwen3-vl-8b", "ocria_1": "ocria-1", "lightonocr_3_1b_hr": "lightonocr-3-1b-hr"}
+
+
+def hf_merged(sub: str) -> Path | None:
+    """Tải thư mục con `sub` của HF_REPO; trả đường dẫn nếu có config.json, không thì None (quay về adapter)."""
+    if not HF_REPO:
+        return None
+    try:
+        from huggingface_hub import snapshot_download
+        p = Path(snapshot_download(HF_REPO, allow_patterns=[f"{sub}/*"])) / sub
+        return p if (p / "config.json").is_file() else None
+    except Exception:
+        return None
 SID_OK = re.compile(r"^lop\d+_bai\d+_\d+$")
 JOBS.mkdir(parents=True, exist_ok=True)
 _ctx = ROOT / "data/task_context_v1.yaml"     # đề của 13 bài dev/test: chỉ để hiển thị, cấu hình cuối không đưa vào prompt
@@ -111,15 +126,20 @@ class CellModels:
         for m in CELL_MODELS:
             ad = BENCH / m / "lora_train/adapter"
             try:
-                if not (ad / "adapter_config.json").is_file():
+                self.status[m] = "đang nạp"
+                spec, adapter = dict(ob.MODELS[m]), str(ad)
+                merged = hf_merged(f"{HF_SLUG[m]}-lora-merged") if m in HF_SLUG else None
+                if merged:   # bản đã gộp sẵn trên HF: không cần adapter; khoá đã theo tên mới nên bỏ key_mapping
+                    spec.update(id=str(merged), key_mapping=None)
+                    adapter, ad = None, merged
+                elif not (ad / "adapter_config.json").is_file():
                     self.status[m] = f"thiếu adapter ({ad})"
                     continue
-                self.status[m] = "đang nạp"
                 cfg = ad / "ft_config.json"
                 max_px = json.loads(cfg.read_text(encoding="utf-8")).get("max_pixels") if cfg.is_file() else None
                 # ponytail: giữ trên RAM, lên GPU từng mô hình khi đọc: Gemma (KV bf16 như khóa luận) cần ~72% VRAM,
                 # 22 GB còn lại không giữ nổi cả 3 (~29 GB). GPU lớn hơn thì để device="cuda" cho khỏi chép qua lại.
-                model, proc = ob.load(dict(ob.MODELS[m]), str(ad), device="cpu")
+                model, proc = ob.load(spec, adapter, device="cpu")
                 self.models[m] = (model, proc, max_px)
                 self.status[m] = "sẵn sàng"
             except Exception as e:  # một mô hình lỗi không chặn các mô hình khác
@@ -162,7 +182,7 @@ class CellModels:
 
 
 CM = CellModels()
-JUDGE = Judge(JEV_ADAPTER)
+JUDGE = Judge(JEV_ADAPTER, lambda: hf_merged("jev-2b-lora-merged"))
 SEG = None   # U-Net che nét gạch (cùng checkpoint pipeline dùng), nạp lúc khởi động
 
 

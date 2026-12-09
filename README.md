@@ -4,6 +4,7 @@
 [![Tests](https://img.shields.io/badge/Tests-pytest-0A9EDC?logo=pytest&logoColor=white)](tests/)
 [![Linter](https://img.shields.io/badge/Linter-Ruff-D7FF64?logo=ruff&logoColor=black)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Weights-unclelake%2FHTR-FFD21E)](https://huggingface.co/unclelake/HTR)
 
 > **English Abstract:** This repository contains the source code, evaluation harness, hybrid 5-stage OCR pipeline, and LaTeX thesis manuscript for the graduation thesis *"Evaluating Vietnamese Handwritten Text Recognition with Multimodal Large Language Models"* (University of Engineering and Technology — Vietnam National University, Hanoi, 2026). The proposed hybrid pipeline combines image-based cell segmentation, four lightweight CPU specialist models, a ResNet18 U-Net strikethrough segmenter, dynamic page-level prompting, and QLoRA-tuned Gemma-4-31B, reducing normalized CER on 2,173 handwritten math/science exam sheets from **14.11%** (raw baseline) down to **7.31%** (**9.40%** on 518 unseen-writer test pages).
 
@@ -188,30 +189,43 @@ Notebook trong `notebooks/` viết cho Colab nhưng chạy được trên máy t
 `tools/vast/setup_vast.sh` dựng module `google.colab` giả và kéo thư mục KLTN từ Google Drive về qua `rclone`.
 Cùng máy đó chạy được web demo để thử pipeline đề xuất trên ảnh phiếu A/B.
 
-### 1. Thuê máy và chuẩn bị
+### 1. Thuê máy và dựng demo bằng một lệnh
 
-- **GPU ≥ 80 GB** (A100 / H100 80 GB), **ổ ≥ 200 GB**: trọng số Gemma 4 31B bf16 ~62 GB + bản đã gộp LoRA ~58 GB + 3 mô hình đọc từng ô + JEV.
-  Chọn template có sẵn PyTorch / Jupyter (Python ở `/venv/main`).
+- **GPU ≥ 80 GB** (A100 / H100 80 GB), **ổ ≥ 200 GB**, template có sẵn PyTorch / Jupyter (Python ở `/venv/main`).
 - Trên máy thuê:
 
   ```bash
   git clone https://github.com/Alyn121/HTR.git /content/KLTN && cd /content/KLTN
-  /venv/main/bin/pip install -r requirements.txt vllm peft fastapi uvicorn python-multipart
   mkdir -p ~/.secrets
-  echo hf_xxx > ~/.secrets/HF_TOKEN               # token Hugging Face đã chấp nhận giấy phép Gemma 4
-  echo <id-thu-muc-KLTN> > ~/.secrets/KLTN_FOLDER_ID   # ID thư mục KLTN trên Drive (không ghi vào repo)
-  bash tools/vast/setup_vast.sh                   # lần đầu: in hướng dẫn tạo remote rclone 'gdrive', làm theo rồi chạy lại
+  echo hf_xxx > ~/.secrets/HF_TOKEN                    # token Hugging Face (đọc)
+  echo <id-thu-muc-KLTN> > ~/.secrets/KLTN_FOLDER_ID   # thư mục KLTN công khai trên Drive: chỉ để lấy dữ liệu demo
+  setsid nohup bash tools/vast/bootstrap_demo.sh > /content/bootstrap.log 2>&1 &   # theo dõi: tail -f /content/bootstrap.log
   ```
 
-  `setup_vast.sh` kéo các thư mục `code data models ft_lora ocr_bench` của Drive về `/content/drive/MyDrive/KLTN`,
-  và đẩy kết quả ngược lên Drive mỗi 10 phút (log `/content/vast_sync.log`). Chạy lại bao nhiêu lần cũng được.
-- Đặt trọng số và dữ liệu vào repo (không có trên GitHub, xem mục *Dữ liệu, Quyền riêng tư & Trọng số*):
+  [`tools/vast/bootstrap_demo.sh`](tools/vast/bootstrap_demo.sh) làm tuần tự, bước nào xong rồi thì bỏ qua:
+  1. cài thư viện (vLLM, peft, FastAPI, gdown);
+  2. tải mô hình phụ (U-Net v1–v4, phân loại phiếu A/B) từ [`unclelake/HTR/aux-models`](https://huggingface.co/unclelake/HTR/tree/main/aux-models) vào `models/`;
+  3. tải dữ liệu demo (`run1453.zip`, `ft_data.zip`, `infer_extra.zip`) từ thư mục Drive công khai, không cần đăng nhập
+     ([`tools/vast/drive_public.py`](tools/vast/drive_public.py));
+  4. mô hình nào **chưa có bản gộp sẵn trên HF** thì tải adapter LoRA từ Drive;
+  5. bật demo (`demo_web/start_vast.sh`): Gemma đã gộp tải thẳng từ HF, không phải tự gộp;
+  6. nếu có `~/.secrets/HF_TOKEN_WRITE`: gộp và **đẩy lên HF** phần còn thiếu (nền, log `/content/hf_release.log`).
 
-  ```bash
-  D=/content/drive/MyDrive/KLTN
-  cp $D/models/strike_seg_unet_* models/          # U-Net v1/v2 (*.pt) và U-Net v4 ensemble (*_v4_*)
-  for z in run1453 ft_data infer_extra; do unzip -q -o $D/data/$z.zip -d /content/KLTN; done
-  ```
+  Thời gian: ~25–30 phút khi mọi mô hình đã có trên HF (cài vLLM ~10–15 phút, tải ~62 GB, bật vLLM ~6 phút);
+  ~45–60 phút nếu phải tự gộp. Không dùng nữa thì **Stop** thay vì Destroy: lần sau chỉ ~10 phút.
+- Cách cũ (rclone đồng bộ hai chiều với Drive, cần đăng nhập Google) vẫn dùng được cho notebook:
+  [`tools/vast/setup_vast.sh`](tools/vast/setup_vast.sh) kéo `code data models ft_lora ocr_bench` về `/content/drive/MyDrive/KLTN`
+  và đẩy kết quả ngược lên Drive mỗi 10 phút.
+
+### Đẩy trọng số lên Hugging Face
+
+Gộp sẵn LoRA của Gemma, 3 mô hình so sánh và JEV rồi đẩy vào [`unclelake/HTR`](https://huggingface.co/unclelake/HTR)
+(mỗi mô hình một thư mục, có kiểm tra trước khi đẩy, chạy lại thì tiếp phần còn thiếu):
+
+- **Colab:** [`notebooks/00_release/push_merged_to_hf.ipynb`](notebooks/00_release/push_merged_to_hf.ipynb), đọc adapter thẳng từ Drive.
+  Thêm Colab Secret `HF_TOKEN_WRITE`; Gemma cần A100 80 GB / G4, 4 mô hình còn lại chạy được trên runtime bất kỳ.
+- **Dòng lệnh** (vast hoặc máy bất kỳ):
+  `HF_TOKEN_WRITE=hf_... python -X utf8 -m tools.hf_release --kltn <thư mục KLTN> [--models gemma,qwen3_vl_8b,ocria_1,lightonocr_3_1b_hr,jev]`
 
 ### 2. Chạy notebook
 
@@ -228,7 +242,8 @@ cần sửa sang `rclone` mới chạy được trên vast.
 cd /content/KLTN && bash demo_web/start_vast.sh
 ```
 
-Lần đầu script gộp LoRA `ft_lora/r16a32_lr1e-4_e2_lang/adapter` vào Gemma 4 31B (~15–30 phút, rồi xoá bản bf16 để trả ổ đĩa),
+Lần đầu script tải **Gemma đã gộp sẵn LoRA** từ [huggingface.co/unclelake/HTR](https://huggingface.co/unclelake/HTR) (~62 GB, vài phút);
+không tải được thì gộp LoRA `ft_lora/r16a32_lr1e-4_e2_lang/adapter` vào Gemma 4 31B như cũ (~15–30 phút). Sau đó
 bật vLLM FP8 ở cổng 8000 (`GEMMA_UTIL`, mặc định 0,72 VRAM) và web ở cổng 7860. Những lần sau bước nào đã xong thì bỏ qua.
 Web chỉ nghe trên `127.0.0.1`, xem từ máy của bạn qua đường hầm SSH:
 
@@ -242,7 +257,8 @@ ssh -p <cổng> -i ~/.ssh/<khóa_vast> root@<ip> -L 7860:localhost:7860    # r�
 | `bash demo_web/restart_demo.sh` | Bật lại toàn bộ (vLLM + web) |
 | `tail -f /content/demo_web.log /content/vllm_demo.log` | Xem log |
 
-Mô hình demo nạp từ Drive (đổi được bằng biến môi trường):
+Mô hình demo ưu tiên **bản đã gộp sẵn trên HF** (`DEMO_HF_REPO`, mặc định `unclelake/HTR`; đặt `DEMO_HF_REPO=""` để tắt),
+thiếu thì nạp adapter từ Drive theo các đường dẫn dưới (đổi được bằng biến môi trường):
 
 | Thành phần | Đường dẫn mặc định | Biến |
 |---|---|---|
@@ -283,6 +299,7 @@ python -X utf8 demo_web/eval_jev.py --n 50      # trên máy vast, web demo đan
 
 ## Dữ liệu, Quyền riêng tư & Trọng số
 
+- **Trọng số đã tinh chỉnh** (Gemma 4 31B, Qwen3-VL-8B, OCRia-1, LightOnOCR-3-1B HR, JEV, mỗi mô hình đã gộp sẵn LoRA) công khai tại [huggingface.co/unclelake/HTR](https://huggingface.co/unclelake/HTR). Bản phái sinh từ OCRia-1 theo giấy phép OpenRAIL-M của LlamaIndex (kèm `LICENSE` trong thư mục của nó); các mô hình còn lại theo Apache-2.0 của mô hình gốc.
 - Thư mục `data/` (trừ `data/task_context_v1.yaml` chứa bối cảnh đề & bảng ký hiệu), `results*/`, `inference/`, và trọng số nhị phân `models/*.pt` được loại trừ khỏi Git qua `.gitignore` nhằm bảo vệ quyền riêng tư ảnh phiếu bài giải và tránh đẩy tệp nhị phân lớn (các tệp `models/*.json` vẫn được giữ lại). Khi chạy Colab từ GitHub (`CODE_SOURCE = "github"`), cần đặt thêm 2 tệp `models/strike_seg_unet_r18*.pt` vào `models/`.
 - Hai tệp `src/blocks.py` và `src/blocks_flex.py` được giữ nguyên bất biến vì hệ thống dùng `SHA256` nội dung tệp để định danh bộ nhớ đệm vùng cắt ô của các lượt chạy lịch sử.
 

@@ -7,6 +7,8 @@ bản có script sinh thì chạy lại `tools/colab/make_*.py` / `tools/kaggle/
 Đã lọc: ID thư mục Google Drive (`""` trong code, `<DRIVE_FOLDER_ID>` trong log), đường dẫn Drive cá nhân, metadata Colab
 (tên tài khoản, lịch sử chạy). Muốn chạy lại: điền `KLTN_FOLDER_ID` ở ô 0 hoặc tạo Colab Secret `KLTN_FOLDER_ID`.
 
+Ngoại lệ duy nhất chưa có log: **`00_release/push_merged_to_hf.ipynb`** (sinh bởi `tools/colab/make_push_hf_notebook.py`): gộp sẵn LoRA rồi đẩy trọng số lên [huggingface.co/unclelake/HTR](https://huggingface.co/unclelake/HTR).
+
 | Thư mục / notebook | Tên cũ | Ngày chạy | Nội dung, kết quả trong log |
 |---|---|---|---|
 | **01_zero_shot_baseline/** | | | |

@@ -62,18 +62,21 @@ def _prompt(proc, cand_text: str, category: str) -> str:
 
 
 class Judge:
-    def __init__(self, adapter: Path):
+    def __init__(self, adapter: Path, find_merged=None):
+        """find_merged(): đường dẫn bản đã gộp sẵn LoRA (vd trên HF) hoặc None → dùng adapter."""
         self.adapter, self.model, self.proc, self.status = adapter, None, None, "chờ nạp"
+        self.find_merged = find_merged or (lambda: None)
 
     def load(self):
         try:
             import torch
             from peft import PeftModel
             from transformers import AutoModel, AutoModelForSequenceClassification, AutoProcessor
-            if not (self.adapter / "adapter_config.json").is_file():
+            self.status = "đang nạp"
+            merged = self.find_merged()
+            if not merged and not (self.adapter / "adapter_config.json").is_file():
                 self.status = f"thiếu adapter ({self.adapter})"
                 return
-            self.status = "đang nạp"
             proc = AutoProcessor.from_pretrained(JEV_ID, trust_remote_code=True)
             if getattr(proc, "tokenizer", None) is not None:
                 proc.tokenizer.padding_side = "left"
@@ -82,13 +85,13 @@ class Judge:
             last = None
             for cls in (AutoModelForSequenceClassification, AutoModel):   # cùng thứ tự thử như notebook
                 try:
-                    m = cls.from_pretrained(JEV_ID, trust_remote_code=True, dtype=torch.bfloat16, device_map="cpu")
+                    m = cls.from_pretrained(str(merged or JEV_ID), trust_remote_code=True, dtype=torch.bfloat16, device_map="cpu")
                     break
                 except (TypeError, ValueError, RuntimeError) as e:
                     last = e
             else:
-                raise RuntimeError(f"không nạp được {JEV_ID}: {last}")
-            self.model, self.proc = PeftModel.from_pretrained(m, str(self.adapter)).eval(), proc
+                raise RuntimeError(f"không nạp được {merged or JEV_ID}: {last}")
+            self.model, self.proc = (m if merged else PeftModel.from_pretrained(m, str(self.adapter))).eval(), proc
             self.status = "sẵn sàng"
         except Exception as e:
             self.status = f"lỗi: {e}"[:300]
