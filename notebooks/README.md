@@ -19,6 +19,8 @@ bản có script sinh thì chạy lại `tools/colab/make_*.py` / `tools/kaggle/
 | `gemma31b_lora_infer_all_2174p.ipynb` | `gemma_infer_all.ipynb` | 12/11/2026 | Gemma + LoRA trên 1.453 + 721 trang có nhãn và 410 trang chưa nhãn; chấm theo split, KTC95% |
 | `pipeline_v8_full_20261114.ipynb` | `gemma_v8_a100_infer.ipynb` | 14/11/2026 | Pipeline v8 (5 bước), lượt `v8_full_20261114`, 3 bộ dữ liệu, quy lỗi theo bước |
 | `pipeline_v9_full_20261119.ipynb` | `gemma_v8_a100_infer.ipynb` (lượt khác) | 18/11/2026 | Cùng notebook, lượt `v9_full_20261119`: 1.453 + 721 + 410 trang, không trang lỗi; bảng CER test theo môn/bài |
+| `pipeline_v9_full_erase_20261119.ipynb` | `gemma_v8_a100_infer.ipynb` (lượt khác) | 19/11/2026 | **Cấu hình cuối của khóa luận** (`v9_full_erase_20261119`, che nét gạch kiểu erase): 1.453 + 721 + 410 trang, không trang lỗi. Ô chấm điểm chỉ in dòng bắt đầu (phiên dừng); số liệu chấm ở `results_1026_v8/v9_full_erase_20261119/compare_thesis_*.csv` |
+| `pipeline_vision_ckpt96_20261117.ipynb` | `gemma_vis_ckpt96_dev.ipynb` | 17/11/2026 | Gemma + LoRA ngôn ngữ + adapter thị giác checkpoint-96 (gộp tay vì peft không nhận `Gemma4ClippableLinear`): dev 7,33% (mốc chưa có adapter thị giác 7,31%), train 6,75%, có bảng test theo môn/bài |
 | `pipeline_v10_erase_page_full_20261120.ipynb` | `gemma_v8_a100_infer.ipynb` (lượt khác) | 19–20/11/2026 | Cùng notebook, lượt `v10_full_erase_page_20261120` (che gạch trên trang), có đồ thị chẩn đoán |
 | **04_ocr_benchmark/** | | | |
 | `colab_ocr_lora_ocria_qwen3vl.ipynb` | `ocr_lora_a100.ipynb` | 28/11/2026 | LoRA OCRia-1 và Qwen3-VL-8B (`kaggle_ocr_v1`); OCRia-1: 6 giờ, loss dev tốt nhất 0,2175 |
@@ -30,7 +32,6 @@ bản có script sinh thì chạy lại `tools/colab/make_*.py` / `tools/kaggle/
 
 Có dấu vết đã chạy (thư mục kết quả hoặc mô hình tương ứng) nhưng chưa tải bản có log về:
 
-- `gemma_v8_a100_infer`, lượt `v9_full_erase_20261119` (cấu hình cuối của khóa luận)
-- `gemma_v8_strike_dev` (`v9_erase_dev`), `gemma_vis_ckpt96_dev` (`v8_vis_ckpt96`)
+- `gemma_v8_strike_dev` (`v9_erase_dev`)
 - `a100_math_upgrade_v3` — mô hình `strike_seg_unet_r18_v3`
 - 7 notebook Kaggle `ocr_bench_*` — số liệu bench trong khóa luận

@@ -234,6 +234,8 @@ MODEL_REGISTRY: dict[str, ModelSpec] = {
             "notebooks/06_post_defense/a100_rerun_ablation_percell.ipynb",
             "notebooks/03_pipeline_inference/pipeline_v8_full_20261114.ipynb",
             "notebooks/03_pipeline_inference/pipeline_v9_full_20261119.ipynb",
+            "notebooks/03_pipeline_inference/pipeline_v9_full_erase_20261119.ipynb",
+            "notebooks/03_pipeline_inference/pipeline_vision_ckpt96_20261117.ipynb",
             "notebooks/02_gemma_finetune/gemma31b_lora_vision_only.ipynb",
             "notebooks/02_gemma_finetune/gemma31b_qlora_lang_r16a32.ipynb",
         ],
