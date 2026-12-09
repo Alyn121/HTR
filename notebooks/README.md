@@ -10,6 +10,7 @@ bản có script sinh thì chạy lại `tools/colab/make_*.py` / `tools/kaggle/
 | Thư mục / notebook | Tên cũ | Ngày chạy | Nội dung, kết quả trong log |
 |---|---|---|---|
 | **01_zero_shot_baseline/** | | | |
+| `gemma31b_zeroshot_vllm_1453p.ipynb` | `gemma_vllm_colab.ipynb` | 09/11/2026 | Gemma 4 31B gốc (chưa tinh chỉnh) qua vLLM FP8, 1120 token/ảnh, pipeline v7 trên 1.453 trang (`gemma-4-31b-it_fp8_soft1120`): 1.451 trang OK, 2 trang hết giờ chờ; chấm ở máy local |
 | `gemma31b_raw_page_baseline.ipynb` | `gemma_baseline_raw.ipynb` | 16/11/2026 | Gọi thẳng Gemma 4 31B gốc, 1 ảnh trang + 1 câu lệnh; phân loại lỗi. Test 518 trang: CER chuẩn hoá 14,63% |
 | **02_gemma_finetune/** | | | |
 | `gemma31b_qlora_lang_r16a32.ipynb` | `gemma_lora_train.ipynb` | 11/11/2026 | QLoRA (Unsloth) r16/α32, lr 1e-4, 2 epoch (`r16a32_lr1e-4_e2_lang`): 320 bước, loss 0,0137; gộp adapter, chấm dev/test |
@@ -17,6 +18,7 @@ bản có script sinh thì chạy lại `tools/colab/make_*.py` / `tools/kaggle/
 | **03_pipeline_inference/** | | | |
 | `gemma31b_lora_infer_all_2174p.ipynb` | `gemma_infer_all.ipynb` | 12/11/2026 | Gemma + LoRA trên 1.453 + 721 trang có nhãn và 410 trang chưa nhãn; chấm theo split, KTC95% |
 | `pipeline_v8_full_20261114.ipynb` | `gemma_v8_a100_infer.ipynb` | 14/11/2026 | Pipeline v8 (5 bước), lượt `v8_full_20261114`, 3 bộ dữ liệu, quy lỗi theo bước |
+| `pipeline_v9_full_20261119.ipynb` | `gemma_v8_a100_infer.ipynb` (lượt khác) | 18/11/2026 | Cùng notebook, lượt `v9_full_20261119`: 1.453 + 721 + 410 trang, không trang lỗi; bảng CER test theo môn/bài |
 | `pipeline_v10_erase_page_full_20261120.ipynb` | `gemma_v8_a100_infer.ipynb` (lượt khác) | 19–20/11/2026 | Cùng notebook, lượt `v10_full_erase_page_20261120` (che gạch trên trang), có đồ thị chẩn đoán |
 | **04_ocr_benchmark/** | | | |
 | `colab_ocr_lora_ocria_qwen3vl.ipynb` | `ocr_lora_a100.ipynb` | 28/11/2026 | LoRA OCRia-1 và Qwen3-VL-8B (`kaggle_ocr_v1`); OCRia-1: 6 giờ, loss dev tốt nhất 0,2175 |
@@ -28,8 +30,7 @@ bản có script sinh thì chạy lại `tools/colab/make_*.py` / `tools/kaggle/
 
 Có dấu vết đã chạy (thư mục kết quả hoặc mô hình tương ứng) nhưng chưa tải bản có log về:
 
-- `gemma_vllm_colab` (Gemma zero-shot) — kết quả `results_1026_vllm/gemma-4-31b-it_fp8_soft1120`
-- `gemma_v8_a100_infer`, lượt `v9_full_20261119` và `v9_full_erase_20261119` (cấu hình cuối của khóa luận)
+- `gemma_v8_a100_infer`, lượt `v9_full_erase_20261119` (cấu hình cuối của khóa luận)
 - `gemma_v8_strike_dev` (`v9_erase_dev`), `gemma_vis_ckpt96_dev` (`v8_vis_ckpt96`)
 - `a100_math_upgrade_v3` — mô hình `strike_seg_unet_r18_v3`
 - 7 notebook Kaggle `ocr_bench_*` — số liệu bench trong khóa luận
