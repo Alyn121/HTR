@@ -23,10 +23,11 @@ mỗi mô hình một thư mục con. Web demo trên vast.ai (`demo_web/start_va
 **Trước khi chạy:** thêm Colab Secret (biểu tượng 🔑 bên trái) **`HF_TOKEN_WRITE`** = token Hugging Face có quyền *Write*.
 Có thể chạy làm hai lượt: 4 mô hình nhỏ trên runtime rẻ, rồi riêng `gemma` trên A100.
 
-**Chạy lại an toàn:** mô hình đã có trên HF thì bỏ qua; mỗi lần ghi ~10 GB nên bị ngắt thì lượt sau chỉ đẩy nốt phần thiếu."""
+**Chạy lại an toàn:** ô 1 tự xem trên HF đã có gì và chỉ làm phần còn thiếu (`MODELS = "auto"`); mô hình đẩy dở
+(vd Gemma) chỉ đẩy nốt các file chưa có. Chỉ cần A100 khi Gemma còn thiếu."""
 
 SETUP = '''# 0. Cấu hình · mount Drive · lấy code từ GitHub · cài thư viện · token
-MODELS = ["qwen3_vl_8b", "ocria_1", "lightonocr_3_1b_hr", "jev", "gemma"]   # bỏ bớt nếu chỉ muốn chạy một phần
+MODELS = "auto"   # "auto" = chỉ các mô hình CHƯA có trên HF; hoặc liệt kê, vd ["lightonocr_3_1b_hr", "gemma"]
 HF_REPO = "unclelake/HTR"
 KLTN_FOLDER_ID = ""        # (tuỳ chọn) ID thư mục KLTN nếu dùng lối tắt Drive; để trống: tự tìm trong My Drive
 BASE_OVERRIDE = ""         # không tự tìm được thư mục KLTN: dán đường dẫn, vd "/content/drive/MyDrive/KLTN"
@@ -71,7 +72,20 @@ os.environ["HF_TOKEN_WRITE"] = userdata.get("HF_TOKEN_WRITE")
 os.environ.setdefault("HF_TOKEN", os.environ["HF_TOKEN_WRITE"])   # tải mô hình gốc
 os.environ.update(PYTHONUTF8="1", PYTHONUNBUFFERED="1", HF_XET_HIGH_PERFORMANCE="1")'''
 
-CHECK = '''# 1. Kiểm tra máy: Gemma cần GPU >= 70 GB (gộp trên GPU) hoặc RAM >= 80 GB, và ổ trống >= 140 GB
+CHECK = '''# 1. Trên HF đã có gì → còn phải làm gì; kiểm tra máy (Gemma cần GPU >= 70 GB hoặc RAM >= 80 GB, ổ >= 140 GB)
+sys.path.insert(0, ROOT)
+from huggingface_hub import HfApi
+from tools.hf_release import SUB
+files = {s.rfilename: s.size or 0 for s in HfApi(token=os.environ["HF_TOKEN_WRITE"]).model_info(HF_REPO, files_metadata=True).siblings}
+order = ["qwen3_vl_8b", "ocria_1", "lightonocr_3_1b_hr", "jev", "gemma"]
+done = {m for m in order if f"{SUB[m]}/README.md" in files} | ({"jev"} if f"{SUB['jev_adapter']}/README.md" in files else set())
+for m in order:
+    part = [k for k in files if k.startswith(SUB[m] + "/")]
+    print(f"  {m:20} {'ĐÃ XONG' if m in done else ('dở dang' if part else 'chưa có'):9} {len(part):3} file "
+          f"{sum(files[k] for k in part) / 1e9:6.2f} GB")
+if MODELS == "auto":
+    MODELS = [m for m in order if m not in done]
+print("Sẽ làm:", MODELS or "không còn gì, repo đã đủ")
 import torch
 vram = torch.cuda.get_device_properties(0).total_memory / 1e9 if torch.cuda.is_available() else 0
 ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1e9
@@ -82,7 +96,8 @@ if "gemma" in MODELS:
         "Gemma 4 31B cần A100 80 GB / G4 (hoặc High-RAM >= 80 GB) và ổ >= 140 GB: đổi runtime, "
         "hoặc bỏ 'gemma' khỏi MODELS để chạy trước 4 mô hình nhỏ")'''
 
-RUN = '''# 2. Gộp → kiểm tra → đẩy lên HF (in tiến độ từng bước; chạy lại ô này nếu bị ngắt)
+RUN = '''# 2. Gộp → kiểm tra → đẩy lên HF (in tiến độ từng bước; chạy lại ô 1 rồi ô này nếu bị ngắt)
+assert MODELS, "repo đã đủ, không cần chạy"
 cmd = [sys.executable, "-X", "utf8", "-m", "tools.hf_release", "--kltn", BASE, "--repo", HF_REPO,
        "--models", ",".join(MODELS), "--work", "/content/hf_release"]
 p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
