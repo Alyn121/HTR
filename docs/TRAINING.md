@@ -81,7 +81,7 @@ python -m src.pipeline.cli infer-model <model_key> --dry-run
    ```
    - Kèm dữ liệu gạch xóa tổng hợp ([scripts/make_synth_crossout.py](../scripts/make_synth_crossout.py)) và dữ liệu toán ngoài ([scripts/external_pool.py](../scripts/external_pool.py), [scripts/filter_external_math.py](../scripts/filter_external_math.py)).
 2. **Huấn luyện QLoRA trên Colab A100 80GB:**
-   - Bản ngôn ngữ chính: [notebooks/02_gemma_finetune/gemma31b_qlora_v8b_cells.ipynb](../notebooks/02_gemma_finetune/gemma31b_qlora_v8b_cells.ipynb) / [gemma_lora_train_v8.ipynb](../notebooks/02_gemma_finetune/gemma31b_qlora_v8_cells.ipynb) / [gemma_lora_train.ipynb](../notebooks/02_gemma_finetune/gemma31b_qlora_lang_r16a32.ipynb).
+   - Bản ngôn ngữ chính: [gemma31b_qlora_lang_r16a32.ipynb](../notebooks/02_gemma_finetune/gemma31b_qlora_lang_r16a32.ipynb) (có log). Bản v8 / v8b (`tools/colab/gemma_lora_train_v8*.ipynb`) đã gỡ khỏi cây thư mục, còn trong lịch sử git.
    - Thử nghiệm tinh chỉnh cả Vision Tower: [notebooks/02_gemma_finetune/gemma31b_lora_vision_only.ipynb](../notebooks/02_gemma_finetune/gemma31b_lora_vision_only.ipynb).
 3. **Suy luận mới nhất trên Colab A100 (vLLM fp8 + Pipeline v8/v9):**
    - Notebook hợp nhất mới nhất: [notebooks/06_post_defense/a100_rerun_ablation_percell.ipynb](../notebooks/06_post_defense/a100_rerun_ablation_percell.ipynb) (sinh bởi [make_a100_all_notebook.py](../tools/colab/make_a100_all_notebook.py)) và [gemma_v8_a100_infer.ipynb](../notebooks/03_pipeline_inference/pipeline_v8_full_20261114.ipynb).
@@ -102,8 +102,8 @@ python -m src.pipeline.cli infer-model <model_key> --dry-run
    ```
 2. **Train & Infer từng mô hình (`ocria_1`, `qwen3_vl_8b`, `lightonocr_3_1b_hr`, ...):**
    - Lõi dùng chung: [tools/colab/ocr_bench.py](../tools/colab/ocr_bench.py) & [tools/kaggle/bench_worker.py](../tools/kaggle/bench_worker.py).
-   - Notebook Kaggle (2×T4): `tools/kaggle/ocr_bench_<model>.ipynb`.
-   - Notebook Colab A100: [notebooks/04_ocr_benchmark/colab_ocr_lora_ocria_qwen3vl.ipynb](../notebooks/04_ocr_benchmark/colab_ocr_lora_ocria_qwen3vl.ipynb), [notebooks/06_post_defense/a100_rerun_ablation_percell.ipynb](../notebooks/06_post_defense/a100_rerun_ablation_percell.ipynb), và [notebooks/04_ocr_benchmark/colab_percell_bench_lora.ipynb](../notebooks/04_ocr_benchmark/colab_percell_bench_lora.ipynb) (đọc nguyên trang qua `run_pipeline_v8.py`).
+   - Notebook Kaggle (2×T4): sinh bằng `python -X utf8 tools/kaggle/make_bench_notebooks.py` → `notebooks/04_ocr_benchmark/kaggle/ocr_bench_<model>.ipynb`.
+   - Notebook Colab A100: [notebooks/04_ocr_benchmark/colab_ocr_lora_ocria_qwen3vl.ipynb](../notebooks/04_ocr_benchmark/colab_ocr_lora_ocria_qwen3vl.ipynb), [notebooks/06_post_defense/a100_rerun_ablation_percell.ipynb](../notebooks/06_post_defense/a100_rerun_ablation_percell.ipynb), và notebook sinh bởi [tools/colab/make_pipeline_bench_notebook.py](../tools/colab/make_pipeline_bench_notebook.py) (đọc nguyên trang qua `run_pipeline_v8.py`).
    - Hỗ trợ chọn nguồn code trong các notebook A100 qua biến `CODE_SOURCE = "drive" | "github"` (khi chạy từ GitHub, nhớ chép 2 tệp `models/strike_seg_unet_r18*.pt` vào `models/` hoặc lấy từ Drive `kltn_code.zip`).
    - Ví dụ kiểm tra lệnh chạy đọc từng ô và đọc nguyên trang (`--alt`):
      ```bash

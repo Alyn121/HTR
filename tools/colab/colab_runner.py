@@ -1,4 +1,4 @@
-"""Tiện ích cho notebooks/01_zero_shot_baseline/gemma31b_zeroshot_vllm.ipynb: log từng bước, khôi phục checkpoint, đẩy lên Drive định kỳ.
+"""Tiện ích cho tools/colab/gemma_vllm_colab.ipynb (còn trong lịch sử git): log từng bước, khôi phục checkpoint, đẩy lên Drive định kỳ.
 
 - stage(name): ghi [START]/[OK]/[FAIL] kèm thời gian và traceback vào pipeline.log, để biết pipeline hỏng ở bước nào.
 - copy_tree(src, dst): chép file mới/đổi (theo kích thước + mtime), bỏ qua tiles/ và blocks/ (ảnh cắt, sinh lại được).

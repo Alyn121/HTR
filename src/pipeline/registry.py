@@ -233,8 +233,6 @@ MODEL_REGISTRY: dict[str, ModelSpec] = {
         notebooks=[
             "notebooks/06_post_defense/a100_rerun_ablation_percell.ipynb",
             "notebooks/03_pipeline_inference/pipeline_v8_full_20261114.ipynb",
-            "notebooks/02_gemma_finetune/gemma31b_qlora_v8b_cells.ipynb",
-            "notebooks/02_gemma_finetune/gemma31b_qlora_v8_cells.ipynb",
             "notebooks/02_gemma_finetune/gemma31b_lora_vision_only.ipynb",
             "notebooks/02_gemma_finetune/gemma31b_qlora_lang_r16a32.ipynb",
         ],
@@ -290,9 +288,7 @@ MODEL_REGISTRY: dict[str, ModelSpec] = {
         alt_infer_cmd=_full_page_pipe_cmd("ocria_1"),
         notebooks=[
             "notebooks/06_post_defense/a100_rerun_ablation_percell.ipynb",
-            "notebooks/04_ocr_benchmark/colab_percell_bench_lora.ipynb",
             "notebooks/04_ocr_benchmark/colab_ocr_lora_ocria_qwen3vl.ipynb",
-            "notebooks/04_ocr_benchmark/kaggle/ocr_bench_ocria_1.ipynb",
         ],
         notes="Drive 30/11 (unet2_grow + context full, engine=hf): dev CER 6,63% (LoRA cũ test 11,73%). --alt: đọc nguyên trang pipeline_bench_a100.",
     ),
@@ -312,9 +308,7 @@ MODEL_REGISTRY: dict[str, ModelSpec] = {
         alt_infer_cmd=_full_page_pipe_cmd("qwen3_vl_8b"),
         notebooks=[
             "notebooks/06_post_defense/a100_rerun_ablation_percell.ipynb",
-            "notebooks/04_ocr_benchmark/colab_percell_bench_lora.ipynb",
             "notebooks/04_ocr_benchmark/colab_ocr_lora_ocria_qwen3vl.ipynb",
-            "notebooks/04_ocr_benchmark/kaggle/ocr_bench_qwen3_vl_8b.ipynb",
         ],
         notes="Đã hoàn tất LoRA & ma trận U-Net v2 trên Drive (LoRA cũ test 13,65%). --alt: đọc nguyên trang pipeline_bench_a100.",
     ),
@@ -337,8 +331,6 @@ MODEL_REGISTRY: dict[str, ModelSpec] = {
         alt_infer_cmd=_full_page_pipe_cmd("lightonocr_3_1b_hr"),
         notebooks=[
             "notebooks/06_post_defense/a100_rerun_ablation_percell.ipynb",
-            "notebooks/04_ocr_benchmark/colab_percell_bench_lora.ipynb",
-            "notebooks/04_ocr_benchmark/kaggle/ocr_bench_lightonocr_3_1b_hr.ipynb",
         ],
         notes="Drive 30/11 (grow + context full, engine=hf): dev CER 7,66% ở độ phân giải gốc <= 2352px.",
     ),
@@ -354,8 +346,6 @@ MODEL_REGISTRY: dict[str, ModelSpec] = {
         phase="zeroshot",
         alt_infer_cmd=_full_page_pipe_cmd("lightonocr_3_1b"),
         notebooks=[
-            "notebooks/04_ocr_benchmark/kaggle/ocr_bench_lightonocr_3_1b.ipynb",
-            "notebooks/04_ocr_benchmark/colab_percell_bench_lora.ipynb",
             "notebooks/04_ocr_benchmark/colab_ocr_lora_ocria_qwen3vl.ipynb",
         ],
         notes="Trên Drive xong zero-shot (test CER 50,22%); phần LoRA thay bằng bản _hr 2352px.",
@@ -369,7 +359,7 @@ MODEL_REGISTRY: dict[str, ModelSpec] = {
         lr=2e-4,
         train_bs=32,
         phase="zeroshot",
-        notebooks=["notebooks/04_ocr_benchmark/kaggle/ocr_bench_qwen35_0.8b.ipynb"],
+        notebooks=[],
         notes="Trên Drive xong zero-shot (lỗi vòng lặp > 440%); LoRA gặp lỗi train_fail rc=1 trên Kaggle.",
     ),
     "minicpm_ocr_1.0": _bench_cell_spec(
@@ -380,7 +370,7 @@ MODEL_REGISTRY: dict[str, ModelSpec] = {
         status="experimental",
         lr=2e-4,
         train_bs=32,
-        notebooks=["notebooks/04_ocr_benchmark/kaggle/ocr_bench_minicpm_ocr_1.0.ipynb"],
+        notebooks=[],
         notes="Cấu hình sẵn trong ocr_bench.py & notebook Kaggle; chưa chạy trên Drive.",
     ),
     "oxr_1.0": _bench_cell_spec(
@@ -391,7 +381,7 @@ MODEL_REGISTRY: dict[str, ModelSpec] = {
         status="experimental",
         lr=1e-4,
         train_bs=16,
-        notebooks=["notebooks/04_ocr_benchmark/kaggle/ocr_bench_oxr_1.0.ipynb"],
+        notebooks=[],
         notes="Cấu hình sẵn trong ocr_bench.py & notebook Kaggle; chưa chạy trên Drive.",
     ),
 }

@@ -41,7 +41,7 @@ UNLABELED = ["data/baigiai_2026_10_26_unlabeled/images", "data/baigiai_2026_10_2
              "data/baigiai_2026_10_26_unlabeled/snapshot.json"]  # 410 trang chưa nhãn (scripts/build_unlabeled_dataset.py)
 
 def ft_v8_items() -> list[str]:
-    """Dữ liệu train v8 cho notebooks/02_gemma_finetune/gemma31b_qlora_v8_cells.ipynb: ô cắt + trang gạch tổng hợp dựng lại trên Colab
+    """Dữ liệu train v8 cho tools/colab/gemma_lora_train_v8.ipynb (còn trong lịch sử git): ô cắt + trang gạch tổng hợp dựng lại trên Colab
     (tất định), nên chỉ cần ảnh gốc, nhãn, và công thức ngoài đã chọn (ext.jsonl + đúng các ảnh nó dùng)."""
     import json
     items = [p for p in DATA if not p.startswith("data/ft/")]

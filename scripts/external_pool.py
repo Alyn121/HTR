@@ -5,7 +5,7 @@
 
 build: lấy ~10k mẫu theo hạn mức (HME100K điểm >= 5 lấy hết, HME100K điểm 3–4, MathWriting điểm >= 5),
        chép ảnh về pool/images/<key>.png, ghi pool.jsonl {key, src, id, bucket, latex, score}, nén zip để đưa lên Drive.
-select: so bản đọc của model nhỏ (notebook notebooks/07_data_prep/ext_math_filter.ipynb) với nhãn:
+select: so bản đọc của model nhỏ (notebook tools/colab/ext_math_filter.ipynb (còn trong lịch sử git)) với nhãn:
        d = edit distance / độ dài nhãn (sau chuẩn hóa gt_v3, bỏ dấu cách)
        d == 0 → dễ (giữ một phần nhỏ), 0 < d <= HARD_MAX → khó mà học được (giữ hết), d > HARD_MAX → nghi nhãn/ảnh hỏng (bỏ).
 """

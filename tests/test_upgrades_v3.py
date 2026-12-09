@@ -153,14 +153,12 @@ def test_dynamic_hint_length_flag():
 
 
 def test_generated_colab_notebooks_valid_and_no_drive_id():
-    nbs = [
-        ROOT / "notebooks/06_post_defense/a100_jev_judge_ensemble.ipynb",
-        ROOT / "notebooks/05_strike_segmentation/a100_unet_v3_math_upgrade.ipynb",
-        ROOT / "notebooks/06_post_defense/g4_dpo_unetv4_ablation_jev.ipynb",
-    ]
-    for nb_path in nbs:
-        assert nb_path.exists(), f"Missing {nb_path}"
-        raw = nb_path.read_text(encoding="utf-8")
+    import importlib
+
+    raws = [(ROOT / "notebooks/06_post_defense/g4_dpo_unetv4_ablation_jev.ipynb").read_text(encoding="utf-8")]
+    for mod in ("make_jev_a100_notebook", "make_math_upgrade_notebook", "make_grpo_cdm_notebook"):   # bản sinh, không cần file
+        raws.append(json.dumps(importlib.import_module(f"tools.colab.{mod}").make_nb(), ensure_ascii=False))
+    for raw in raws:
         assert not re.search(r"(?<![A-Za-z0-9_])1[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])", raw), "notebook còn ID thư mục Drive"
         nb = json.loads(raw)
         assert nb["nbformat"] == 4 and len(nb["cells"]) >= 5
