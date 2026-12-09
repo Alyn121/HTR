@@ -56,12 +56,14 @@ from src.blocks_v8 import (
 )
 from src.cell_flags import length_flag, predict_logreg
 from src.cell_flags_v2 import extract_cell_features_v2, load_v2_models
+from src.cell_zoom import crop_cell_zoom_tiles, should_zoom_cell
 from src.dl_models_v8 import (
     extract_dl_cell_features,
     extract_qbox_dl_features,
     load_v8_dl_suite,
 )
 from src.inference import _build_payload
+from src.loop_guard import detect_and_collapse_loop, length_anomaly
 from src.pipeline_logger import (
     CellTraceRecord,
     PageTraceRecord,
@@ -82,7 +84,7 @@ from src.reask_crop_v8 import (
     create_reask_montage,
 )
 from src.som_overlay import render_som_margin_tags
-from src.strike_localize import draw_strike_marks, erase_strikes, erase_strikes_on_page, grow_boxes, localize_strikes
+from src.strike_localize import draw_strike_marks, erase_strikes, erase_strikes_on_page, erase_strikes_soft, grow_boxes, localize_strikes
 from src.structure import split_answers, validate_structure
 from src.tiling import generate_multiscale_tiles
 
@@ -365,6 +367,18 @@ def main() -> int:
                     help="Kéo dài ảnh ô câu cuối xuống tới nét chữ thấp nhất dưới đáy bảng "
                          "(src/blocks_v8.bottom_handwriting_extent) để mô hình thấy đủ chữ tràn lề; KHÔNG nối chữ đó vào câu "
                          "cuối, vẫn chép thành khối ngoài khung (`Câu N:`/`Câu ?:`) như nhãn. --no-merge-margin = lượt 20261114")
+    ap.add_argument("--length-hints", action="store_true", default=False,
+                    help="Bơm gợi ý độ dài ước lượng theo mật độ mực (Stage 2) vào câu nhắc để giảm lặp và sót dòng")
+    ap.add_argument("--erase-soft", action="store_true", default=False,
+                    help="Chỉ với --strike-mode erase: che mềm mức điểm ảnh từ bản đồ xác suất U-Net thay vì khung chữ nhật")
+    ap.add_argument("--zoom-long-cells", action="store_true", default=False,
+                    help="Cắt thêm các dải ngang phóng to cho ô dài/nhiều công thức để giữ nguyên độ phân giải")
+    ap.add_argument("--zoom-min-height", type=int, default=420,
+                    help="Chiều cao tối thiểu (px) để kích hoạt cắt dải phóng to cho ô")
+    ap.add_argument("--zoom-min-expected", type=float, default=250.0,
+                    help="Độ dài ký tự ước lượng tối thiểu để kích hoạt cắt dải phóng to cho ô")
+    ap.add_argument("--loop-fallback-temp", type=float, default=0.0,
+                    help="Nếu > 0 và Pass 1 dính lặp vô hạn, thử gọi lại 1 lần với temperature này và repetition_penalty=1.05")
     args = ap.parse_args()
 
     out_dir = ROOT / args.out
@@ -413,10 +427,14 @@ def main() -> int:
                 "strike_model": ("unet" if strike_seg is not None else "rules") if args.strike_mode != "off" else "off",
                 "strike_min_prob": args.strike_min_prob, "pass2": bool(cfg.get("enable_pass2_reask", True)),
                 "use_som": args.use_som}
-    if (args.erase_page or args.erase_grow or args.erase_th is not None) and args.strike_mode != "erase":
-        ap.error("--erase-page / --erase-grow / --erase-th chỉ dùng với --strike-mode erase")
+    if (args.erase_page or args.erase_grow or args.erase_soft or args.erase_th is not None) and args.strike_mode != "erase":
+        ap.error("--erase-page / --erase-grow / --erase-soft / --erase-th chỉ dùng với --strike-mode erase")
     if args.erase_grow:
         run_mode["erase_grow"] = True
+    if args.erase_soft:
+        run_mode["erase_soft"] = True
+    if args.zoom_long_cells:
+        run_mode["zoom_long_cells"] = True
     # chỉ ghi khi khác mặc định để thư mục của lượt cũ (không có hai khoá này) vẫn chạy tiếp được
     if args.erase_page:
         run_mode["erase_page"] = True
@@ -427,7 +445,8 @@ def main() -> int:
         run_mode["strike_from"] = str(args.strike_from)
         run_mode["unet"] = {"th": reuse_th[0], "th_high": reuse_th[1]}
     if strike_seg is not None:
-        run_mode["unet"] = {"sha256": hashlib.sha256(strike_ckpt.read_bytes()).hexdigest()[:16],
+        hash_src = strike_ckpt if strike_ckpt.is_file() else strike_ckpt.with_suffix(".json")
+        run_mode["unet"] = {"sha256": hashlib.sha256(hash_src.read_bytes()).hexdigest()[:16],
                             "th": strike_seg.th, "th_high": strike_seg.th_high}
         if args.strike_ckpt:
             run_mode["unet"]["ckpt"] = args.strike_ckpt
@@ -554,8 +573,10 @@ def main() -> int:
             # Bước 2b + ghép lề: dựng lại ảnh từng ô trong bộ nhớ (chỉ khi tách ô tin cậy)
             strike_boxes: list[list[dict]] = []
             strike_p: list[float] = []
+            seg_preds: list[tuple[float, object, float]] = []
             margin_into = None
-            if trusted and (args.strike_mode != "off" or args.merge_margin):
+            zoom_notes: list[str] = []
+            if trusted and (args.strike_mode != "off" or args.merge_margin or args.zoom_long_cells):
                 cell_imgs = [im.convert("RGB") for im in cell_pils]
                 if args.merge_margin and boxes:
                     # KÉO DÀI ảnh ô câu cuối xuống tới dòng mực viết tay thấp nhất dưới bảng (đã loại ô vuông đen in sẵn,
@@ -587,10 +608,21 @@ def main() -> int:
                             hi = args.erase_th
                         # chạy trên ô GỐC (chưa kéo dài phủ lề: vùng dưới bảng có ô vuông đen canh trang, ngoài phân
                         # phối huấn luyện); ô kéo dài cùng gốc toạ độ nên khung vẽ lên nó vẫn đúng chỗ
-                        seg_out = [strike_seg.cell(im) for im in cell_pils]
-                        strike_p = [p for p, _ in seg_out]
-                        box_th = lo if args.strike_mode == "del" else hi
-                        strike_boxes = [b if p >= box_th else [] for p, b in seg_out]
+                        if args.erase_soft:
+                            from src.strike_seg import mask_boxes as _unet_mask_boxes
+                            seg_preds = [strike_seg.predict(im) for im in cell_pils]
+                            strike_p = [p for p, _, _ in seg_preds]
+                            box_th = lo if args.strike_mode == "del" else hi
+                            strike_boxes = [
+                                _unet_mask_boxes(pm, sc, th=strike_seg.pix_th, min_px=strike_seg.min_px, min_mean=strike_seg.min_mean)
+                                if p >= box_th else []
+                                for p, pm, sc in seg_preds
+                            ]
+                        else:
+                            seg_out = [strike_seg.cell(im) for im in cell_pils]
+                            strike_p = [p for p, _ in seg_out]
+                            box_th = lo if args.strike_mode == "del" else hi
+                            strike_boxes = [b if p >= box_th else [] for p, b in seg_out]
                     else:
                         lo, hi = hint_th, (args.erase_th if args.erase_th is not None else args.strike_min_prob)
                         strike_p = [s.crossout_prob for s in s2_traces]
@@ -604,12 +636,28 @@ def main() -> int:
                         strike_boxes = [grow_boxes(cell_pils[i], [b for b in bs if b.get("mean", 1.0) >= 0.9])
                                         + [b for b in bs if b.get("mean", 1.0) < 0.9] if bs else bs
                                         for i, bs in enumerate(strike_boxes)]
-                    draw = erase_strikes if args.strike_mode == "erase" else draw_strike_marks
-                    cell_imgs = [draw(im, b) if b else im for im, b in zip(cell_imgs, strike_boxes)]
+                    if args.erase_soft and seg_preds:
+                        cell_imgs = [
+                            erase_strikes_soft(im, seg_preds[i][1], seg_preds[i][2], th=strike_seg.pix_th)
+                            if (i < len(strike_p) and strike_p[i] >= hi)
+                            else im
+                            for i, im in enumerate(cell_imgs)
+                        ]
+                    else:
+                        draw = erase_strikes if args.strike_mode == "erase" else draw_strike_marks
+                        cell_imgs = [draw(im, b) if b else im for im, b in zip(cell_imgs, strike_boxes)]
                     if args.erase_page and any(strike_boxes):
                         with Image.open(io.BytesIO(main_bytes)) as page_im:
                             main_bytes = _img_to_png_bytes(erase_strikes_on_page(page_im, boxes, strike_boxes))
                 images_payload = [(main_bytes, "image/png")] + [(_img_to_png_bytes(im), "image/png") for im in cell_imgs]
+                if args.zoom_long_cells:
+                    for c_i, c_im in enumerate(cell_imgs):
+                        exp_l = math.expm1(max(0.0, s2_traces[c_i].expected_log_chars)) if c_i < len(s2_traces) else None
+                        if should_zoom_cell(c_im, exp_l, args.zoom_min_height, args.zoom_min_expected):
+                            strips = crop_cell_zoom_tiles(c_im)
+                            for s_idx, (s_im, _) in enumerate(strips, 1):
+                                images_payload.append((_img_to_png_bytes(s_im), "image/png"))
+                            zoom_notes.append(f"ô #{c_i + 1} ({len(strips)} dải phóng to)")
             if args.save_inputs:
                 # Lưu đúng ảnh gửi Gemma (ô có khung đỏ, ô cuối kéo dài, tiles) để soi lại khi kết quả xấu đi; ảnh trang chỉ
                 # lưu khi khác ảnh gốc của bộ dữ liệu (đã làm thẳng / vẽ SoM). Lời nhắc động nằm trong trace_v8.jsonl.
@@ -635,12 +683,32 @@ def main() -> int:
                 weak_strike_cells=[i for i, b in enumerate(strike_boxes) if b and i not in strong] if use_boxes else None,
                 plain_cells=[i for i, (b, p) in enumerate(zip(strike_boxes, strike_p))
                              if not b and p >= lo] if use_boxes else None,
-                strike_mode=args.strike_mode, margin_extended_into=margin_into)
+                strike_mode=args.strike_mode, margin_extended_into=margin_into,
+                include_length_hints=args.length_hints)
                         if cfg.get("enable_dynamic_cell_hints", True) else "")
+            if zoom_notes:
+                dyn_hint += (
+                    "\n- Các ảnh bổ sung ở cuối là các dải ngang phóng to theo thứ tự từ trên xuống cho: "
+                    + ", ".join(zoom_notes)
+                    + ". Dùng chúng để đọc rõ chỉ số nhỏ, phân số và ma trận mà không bỏ sót dòng."
+                )
             t = time.monotonic()
             payload = _build_payload(images_payload, "image/png", base_prompt + dyn_hint, cfg.get("thinking_level"),
                                      cfg["system_instruction"], cfg.get("temperature"), cfg.get("media_resolution"))
             raw_pass1, info1 = rp1026.resilient_send(client, payload, ns)
+            loop_detected = False
+            if not info1.get("error") and args.loop_fallback_temp > 0:
+                had_loop, cleaned_loop, _ = detect_and_collapse_loop(raw_pass1)
+                if had_loop:
+                    loop_detected = True
+                    retry_payload = _build_payload(
+                        images_payload, "image/png", base_prompt + dyn_hint, cfg.get("thinking_level"),
+                        cfg["system_instruction"], args.loop_fallback_temp, cfg.get("media_resolution"),
+                    )
+                    retry_raw, retry_info = rp1026.resilient_send(client, retry_payload, ns)
+                    if not retry_info.get("error") and retry_raw:
+                        raw_pass1, info1 = retry_raw, retry_info
+                    _, raw_pass1, _ = detect_and_collapse_loop(raw_pass1)
             timings["stage3_pass1_ms"] = round((time.monotonic() - t) * 1000.0, 2)
             if info1.get("error"):
                 raise RuntimeError(f"VLM pass1 lỗi: {info1.get('error')}")
@@ -746,6 +814,12 @@ def main() -> int:
                 "strike_model": run_mode["strike_model"],
                 "strike_scores": [round(float(p), 4) for p in strike_p],
                 "margin_extended_into": margin_into,
+                "loop_detected": loop_detected,
+                **({"length_anomalies": [
+                    length_anomaly(len(b_i.replace(" ", "")), math.expm1(max(0.0, s2_traces[c_i].expected_log_chars)))
+                    if (aligned and c_i < len(s2_traces)) else None
+                    for c_i, (_, b_i) in enumerate(merged)
+                ]} if args.length_hints else {}),
             }
             stage_row = {
                 "sample_id": sid, "ok": True, "mode": record["mode_used"], "boxes": len(boxes), "cells_img": len(s2_traces),

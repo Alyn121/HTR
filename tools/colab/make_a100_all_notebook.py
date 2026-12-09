@@ -1,4 +1,4 @@
-"""Sinh tools/colab/a100_all.ipynb: MỘT notebook Colab A100 (40 hoặc 80 GB) chạy lại toàn bộ phần thực nghiệm còn mở.
+"""Sinh notebooks/06_post_defense/a100_rerun_ablation_percell.ipynb: MỘT notebook Colab A100 (40 hoặc 80 GB) chạy lại toàn bộ phần thực nghiệm còn mở.
 
   P1 gemma_dev   (80 GB) Gemma cấu hình cuối + các phần mới trên 132 trang dev: U-Net v2, nới vùng che (--erase-grow),
                  bối cảnh đề (đầy đủ v2 / chỉ bảng ký hiệu). Tự chọn biến thể tốt nhất (phải hơn cấu hình cuối
@@ -665,7 +665,7 @@ def main() -> int:
           "metadata": {"accelerator": "GPU", "colab": {"provenance": [], "machine_shape": "hm", "gpuType": "A100"},
                        "kernelspec": {"display_name": "Python 3", "name": "python3"}},
           "nbformat": 4, "nbformat_minor": 0}
-    out = Path(__file__).with_name("a100_all.ipynb")
+    out = Path(__file__).resolve().parents[2] / "notebooks/06_post_defense/a100_rerun_ablation_percell.ipynb"
     out.write_text(json.dumps(nb, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"→ {out}")
     return 0

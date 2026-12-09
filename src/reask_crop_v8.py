@@ -29,6 +29,7 @@ def build_dynamic_page_hint(
     strike_mode: str = "off",
     margin_extended_into: int | None = None,
     weak_strike_cells: list[int] | None = None,
+    include_length_hints: bool = False,
 ) -> str:
     """Tạo câu nhắc nhở động gắn vào cuối user_prompt của Lượt 1 dựa trên tín hiệu ảnh Stage 2.
 
@@ -91,6 +92,17 @@ def build_dynamic_page_hint(
             "- Ở lề dưới bên ngoài khung bảng có phần chữ viết tiếp: nếu có ghi rõ số câu hoặc mũi tên nối từ câu trên "
             "xuống, hãy ghép vào đúng `Câu N:` đó; nếu không rõ số câu thì ghi thành dòng `Câu ?:` ở cuối."
         )
+    if include_length_hints:
+        len_parts = [
+            f"ô #{idx + 1} (~{int(round(math.expm1(s2.expected_log_chars)))} kt)"
+            for idx, s2 in enumerate(stage2_cells)
+            if math.expm1(max(0.0, s2.expected_log_chars)) >= 40.0
+        ]
+        if len_parts:
+            hints.append(
+                f"- Ước lượng độ dài theo mật độ mực: {', '.join(len_parts)}. "
+                "Không lặp dòng và không bịa thêm ngoài nét viết thực tế."
+            )
     if not hints:
         return ""
     return "\n[GỢI Ý KIỂM TRA NHANH TRÊN TRANG NÀY]:\n" + "\n".join(hints)

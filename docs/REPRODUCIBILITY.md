@@ -45,7 +45,7 @@ ruff check src dashboard tests run_benchmark.py run_cells.py detect_lines.py cla
    python -X utf8 scripts/strike_policy_eval.py --ckpt models/strike_seg_unet_r18_v2.pt
    python -X utf8 scripts/eval_strike_localize.py
    ```
-4. **Xuất ảnh ô & đối chiếu các mô hình OCR mã nguồn mở (`a100_all.ipynb` / `bench_worker.py`):**
+4. **Xuất ảnh ô & đối chiếu các mô hình OCR mã nguồn mở (`notebooks/06_post_defense/a100_rerun_ablation_percell.ipynb` / `tools/kaggle/bench_worker.py`):**
    ```bash
    python -X utf8 scripts/export_v8_final_inputs.py --unet models/strike_seg_unet_r18_v2.pt --grow --splits train,dev,test
    python -m src.pipeline.cli models --family vlm_cell_bench

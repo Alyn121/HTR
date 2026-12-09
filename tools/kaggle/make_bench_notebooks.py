@@ -2,7 +2,7 @@
 
 python -X utf8 tools/kaggle/make_bench_notebooks.py   →  tools/kaggle/ocr_bench_<model>.ipynb
 
-Cùng giao thức và cùng code với tools/colab/ocr_models_bench.ipynb (tools/colab/ocr_bench.py), khác ở:
+Cùng giao thức và cùng code với notebooks/04_ocr_benchmark/colab_ocr_models_bench.ipynb (tools/colab/ocr_bench.py), khác ở:
 - dữ liệu vào lấy từ Google Drive (thư mục KLTN như Colab) bằng rclone; kết quả, log từng bước, checkpoint được đẩy
   lên Drive KLTN/ocr_bench/<RUN_TAG>/<model> mỗi SYNC_MINUTES phút và sau mỗi bước (bản sao ở Output của Kaggle);
 - suy luận dùng cả 2 GPU (mỗi GPU một tiến trình đọc một nửa số ô); train 1 GPU (DDP qua NCCL hỏng trên Kaggle T4). Mô hình 8B chia lên 2 GPU
@@ -28,7 +28,7 @@ MODELS = {
 
 INTRO = """# Bench OCR trên Kaggle T4 x2 — `{model}` (zero-shot → LoRA → suy luận lại)
 
-Cùng giao thức với `tools/colab/ocr_models_bench.ipynb`: đọc từng ô cắt v8, ghép trang theo số câu của nhãn,
+Cùng giao thức với `notebooks/04_ocr_benchmark/colab_ocr_models_bench.ipynb`: đọc từng ô cắt v8, ghép trang theo số câu của nhãn,
 LoRA r16/α32 mọi lớp tuyến tính (cả phần nhìn), chấm dev (132 trang) + test (518 trang). **Trên T4:** {how}.
 
 **Chuẩn bị (một lần cho mọi notebook):**
@@ -321,6 +321,6 @@ if __name__ == "__main__":
     from tools.colab.ocr_bench import MODELS as SPECS
     assert set(MODELS) == set(SPECS), f"lệch với ocr_bench.MODELS: {set(MODELS) ^ set(SPECS)}"
     for m in MODELS:
-        out = HERE / f"ocr_bench_{m}.ipynb"
+        out = HERE.parents[1] / f"notebooks/04_ocr_benchmark/kaggle/ocr_bench_{m}.ipynb"
         out.write_text(json.dumps(notebook(m), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         print(out.relative_to(HERE.parents[1]))

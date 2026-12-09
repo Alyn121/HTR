@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo khóa luận · Nhận dạng chữ viết tay phiếu bài giải</title>
+<link rel="stylesheet" href="/static/katex/katex.min.css">
+<script defer src="/static/katex/katex.min.js"></script>
+<script defer src="/static/katex/auto-render.min.js"></script>
+<style>
+:root{--navy:#0F2547;--blue:#1B4988;--teal:#0E7C7B;--orange:#D97706;--red:#C84B31;--muted:#5A6B82;--bg:#F2F5FA;--line:#DCE3EC}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:#1B2430;font:15px/1.5 system-ui,'Segoe UI',sans-serif}
+header{background:var(--navy);color:#fff;padding:14px 24px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+header h1{font:700 20px Cambria,serif;margin:0} header .sub{opacity:.75;font-size:13px}
+.chips{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap} .chip{font-size:12px;padding:3px 9px;border-radius:12px;background:#ffffff22}
+.chip.ok{background:var(--teal)} .chip.wait{background:var(--orange)} .chip.bad{background:var(--red)}
+main{max-width:1280px;margin:0 auto;padding:18px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 3px #0F254714;margin-bottom:16px}
+.card>h2{margin:0;padding:10px 16px;border-bottom:1px solid var(--line);font:700 16px Cambria,serif;color:var(--navy)}
+.body{padding:14px 16px}
+.drop{border:2px dashed #9FB3CC;border-radius:10px;padding:22px;text-align:center;color:var(--muted);cursor:pointer}
+.drop.on{background:#E5EEF8;border-color:var(--blue)}
+.files{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px} .f{border:1px solid var(--line);border-radius:8px;padding:6px;width:150px;font-size:12px}
+.f img{width:100%;height:110px;object-fit:cover;border-radius:4px} .f select{width:100%;margin-top:4px}
+.gal{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px} .g{flex:none;width:108px;font-size:11px;text-align:center;cursor:pointer;border:2px solid transparent;border-radius:8px;padding:3px}
+.g img{width:100%;height:140px;object-fit:cover;border-radius:4px} .g.sel{border-color:var(--orange);background:#FFF4E0}
+button.run{background:var(--orange);color:#fff;border:0;border-radius:8px;padding:10px 22px;font-size:15px;font-weight:700;cursor:pointer}
+button.run:disabled{opacity:.5;cursor:default} .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.log{font:12px ui-monospace,Consolas,monospace;background:#0F2547;color:#D6E2F2;border-radius:8px;padding:8px;white-space:pre-wrap;max-height:160px;overflow:auto}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px} .tab{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px}
+.tab.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:10px;background:#F7F9FC} .stat .v{font:700 26px Cambria,serif;color:var(--navy)}
+.stat.best{border-color:var(--teal);background:#E6F4F3} .stat .n{font-size:12px;color:var(--muted)}
+.step{display:flex;align-items:center;gap:10px;margin:18px 0 8px;font:700 16px Cambria,serif;color:var(--navy)}
+.step b{background:var(--orange);color:#fff;border-radius:50%;width:28px;height:28px;display:grid;place-items:center;font:700 14px system-ui;flex:none}
+.step span{font:400 13px system-ui;color:var(--muted)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px} .two img,.flow img{width:100%;border:1px solid var(--line);border-radius:6px;background:#fff;display:block}
+.cap{font-size:12px;color:var(--muted);margin-top:4px}
+.cell{border:1px solid var(--line);border-radius:10px;margin:10px 0;overflow:hidden}
+.cell>summary{cursor:pointer;padding:8px 12px;background:#EEF3FA;font-weight:700;color:var(--navy);list-style:none;display:flex;gap:10px;align-items:center}
+.cell>summary .k{color:var(--muted);font-weight:400;font-size:13px;margin-left:auto}
+.flow{display:grid;grid-template-columns:1fr;gap:2px;padding:10px 12px}
+.arr{color:var(--orange);font-size:20px;text-align:center;line-height:1}
+.lab{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--blue);margin-bottom:3px}
+table{border-collapse:collapse;width:100%} td,th{border:1px solid var(--line);padding:6px 8px;vertical-align:top;text-align:left;font-size:14px}
+th{background:#E5EEF8;color:var(--navy);font-size:13px}
+.math{white-space:pre-wrap;line-height:1.85;font-size:15px} .math .katex{font-size:1.04em}
+.d{background:#F7B6A8;border-radius:3px;box-shadow:0 0 0 1px #E07A64} .i{background:#FFE07A;border-radius:3px;box-shadow:0 0 0 1px #E0B000}
+.pill{display:inline-block;font-size:11px;border-radius:9px;padding:0 7px;color:#fff;background:var(--muted);margin-left:4px;font-weight:700}
+.pill.g{background:var(--teal)} .pill.r{background:var(--red)} tr.best th,tr.best td{background:#FFF7E6}
+.legend span{padding:0 6px;margin:0 3px} .muted{color:var(--muted);font-size:13px} .err{color:var(--red);white-space:pre-wrap;font:12px ui-monospace,monospace}
+details.raw summary{cursor:pointer;color:var(--blue);font-size:13px}
+.bar{flex:1;height:14px;background:#E5EEF8;border-radius:7px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--teal),#14A3A1);transition:width .5s}
+.tok{font-size:12px;color:var(--muted);margin-top:2px} .stages{font-size:12.5px;color:var(--muted);margin:8px 0 0}
+.stages b{color:var(--navy);font-weight:600}
+.jevtry{margin-top:8px;padding:8px 10px;border:1px dashed var(--orange);border-radius:8px;background:#FFFBF2}
+.jevtry textarea{width:100%;margin:6px 0;font:13px/1.5 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:6px;padding:6px}
+.jevbtn{background:var(--navy);color:#fff;border:0;border-radius:6px;padding:5px 14px;cursor:pointer}
+#toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:6px;z-index:50;max-width:420px}
+.toast{background:var(--navy);color:#fff;padding:8px 12px;border-radius:8px;box-shadow:0 4px 14px #0F254744;font-size:13px;
+  border-left:4px solid var(--teal);animation:tin .25s ease-out} .toast.bad{border-left-color:var(--red)}
+.toast .t{opacity:.6;font-size:11px;margin-right:6px} @keyframes tin{from{opacity:0;transform:translateX(12px)}}
+.ctx{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px} .ctx>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#FBFCFE}
+.ctx h3{margin:0 0 6px;font:700 14px Cambria,serif;color:var(--navy)} .ctx ol{margin:4px 0 4px 18px;padding:0} .ctx li{margin:2px 0;font-size:14px}
+.ctx pre{white-space:pre-wrap;margin:0;font:12.5px/1.5 ui-monospace,Consolas,monospace;max-height:300px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px}
+.ctx .sys{color:var(--muted)} .kindtag{background:var(--teal);color:#fff;border-radius:6px;padding:1px 8px;font-size:12px;margin-left:4px}
+@media(max-width:900px){.two,.flow,.ctx{grid-template-columns:1fr}.arr{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Nhận dạng chữ viết tay tiếng Việt trên phiếu bài giải</h1>
+  <div class="sub">Demo khóa luận · pipeline lai năm bước: Gemma 4 31B (LoRA) + U-Net v4 che gạch + bối cảnh đề · đối chiếu các mô hình đọc từng ô · AI Judge JEV</div></div>
+  <div class="chips" id="chips"></div>
+</header>
+<main>
+<div id="toasts"></div>
+<section class="card"><h2>1 · Chọn ảnh phiếu bài giải <span class="muted" style="font:400 13px system-ui">(loại phiếu A/B được tự nhận dạng)</span></h2><div class="body">
+  <div class="drop" id="drop">Kéo thả ảnh vào đây hoặc <u>bấm để chọn</u> (một hoặc nhiều ảnh)<input type="file" id="pick" accept="image/*" multiple hidden></div>
+  <div class="files" id="files"></div>
+  <p class="muted" style="margin:14px 0 4px">Hoặc chọn ảnh có sẵn trong tập dữ liệu (có nhãn → tô chỗ sai và tính CER):</p>
+  <div class="gal" id="gal"></div>
+  <p class="muted" style="margin:12px 0 4px">Mô hình (pipeline đề xuất luôn chạy: các mô hình khác đọc trên chính ảnh ô nó cắt và che gạch):</p>
+  <div class="row" id="mods" style="margin-bottom:12px"></div>
+  <div class="row"><button class="run" id="run" disabled>Chạy nhận dạng</button><span class="muted" id="count"></span></div>
+</div></section>
+
+<section class="card" id="prog" hidden><h2>2 · Đang xử lý</h2><div class="body">
+  <div id="state" style="font-weight:700;color:var(--navy)"></div>
+  <div class="row" style="margin:8px 0"><div class="bar"><i id="barf"></i></div><b id="pct" style="min-width:150px;color:var(--navy)"></b></div>
+  <div class="log" id="log"></div>
+</div></section>
+
+<section class="card" id="res" hidden><h2>3 · Kết quả</h2><div class="body">
+  <div class="tabs" id="tabs"></div><div id="page"></div>
+</div></section>
+</main>
+<script>
+const $ = s => document.querySelector(s), esc = s => (s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+let picked = [], samples = new Set(), job = null, result = null, cur = null, shown = null, seen = 0;
+const KX = {delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}], throwOnError:false,
+            trust:c => c.command === "\\htmlClass", strict:"ignore"};
+// Render từng khối riêng: \htmlClass (tô lệch) ở vị trí KaTeX chỉ nhận ký tự thường (vd trong chỉ số) ném lỗi không phải
+// ParseError, làm hỏng cả trang. Khối lỗi: bỏ phần tô trong công thức của riêng khối đó rồi render lại.
+const UNTAG = s => s.replace(/\\htmlClass\{[di]\}\{((?:[^{}]|\{[^{}]*\})*)\}/g, "$1");
+const math = el => window.renderMathInElement && el.querySelectorAll(".math").forEach(n => {
+  const src = n.innerHTML;
+  try { renderMathInElement(n, KX); }
+  catch(e){ n.innerHTML = UNTAG(src); try { renderMathInElement(n, KX); } catch(e2){ n.innerHTML = src; } }
+});
+
+async function status(){
+  try{
+    const s = await (await fetch("/api/status")).json();
+    const chip = (n, v) => `<span class="chip ${/sẵn sàng/.test(v) ? "ok" : /lỗi|thiếu|chưa/.test(v) ? "bad" : "wait"}" title="${esc(v)}">${esc(n)}: ${esc(v.split(" (")[0].slice(0,24))}</span>`;
+    $("#chips").innerHTML = chip("Gemma 4 31B", s.gemma) + Object.entries(s.cell_models).map(([n, v]) => chip(n, v)).join("");
+    if(!$("#mods").children.length || $("#mods").dataset.wait)   // vẽ ô chọn một lần (vẽ lại khi mô hình vừa nạp xong)
+      $("#mods").innerHTML = `<label><input type="checkbox" checked disabled> Gemma 4 31B + LoRA · pipeline đề xuất</label>` +
+        s.models.map(m => `<label title="${esc(m.status)}"><input type="checkbox" class="mod" value="${m.key}" ${/sẵn sàng/.test(m.status) ? "checked" : "disabled"}> ${esc(m.name)}${/sẵn sàng/.test(m.status) ? "" : ` <span class="muted">(${esc(m.status.slice(0, 20))})</span>`}</label>`).join(""),
+      $("#mods").dataset.wait = s.models.some(m => /nạp/.test(m.status)) ? "1" : "";
+  }catch(e){ $("#chips").innerHTML = '<span class="chip bad">mất kết nối máy chủ</span>'; }
+}
+status(); setInterval(status, 8000);
+
+fetch("/api/samples").then(r => r.json()).then(list => {
+  $("#gal").innerHTML = list.map(s => `<div class="g" data-sid="${s.sid}"><img loading="lazy" src="/api/sample_img/${s.sid}"><div>${s.sid}<br>phiếu ${s.kind} · tập ${s.split}</div></div>`).join("");
+  $("#gal").onclick = e => { const g = e.target.closest(".g"); if(!g) return; const s = g.dataset.sid;
+    samples.has(s) ? samples.delete(s) : samples.add(s); g.classList.toggle("sel"); upd(); };
+});
+
+function upd(){ const n = picked.length + samples.size; $("#run").disabled = !n; $("#count").textContent = n ? `${n} ảnh` : ""; }
+function addFiles(fs){   // lần chọn mới thay hẳn danh sách cũ
+  picked.forEach(p => URL.revokeObjectURL(p.url));
+  picked = [...fs].filter(f => f.type.startsWith("image/")).map(f => ({f, url:URL.createObjectURL(f)}));
+  drawFiles();
+  if(picked.length) toast(`Đã chọn ${picked.length} ảnh: bấm "Chạy nhận dạng" để tải lên`);
+}
+const drawFiles = () => { $("#files").innerHTML = picked.map(p => `<div class="f"><img src="${p.url}"><div>${esc(p.f.name)}</div></div>`).join(""); upd(); };
+function toast(msg){
+  const t = document.createElement("div"); t.className = "toast" + (/^✗|Lỗi/.test(msg) ? " bad" : "");
+  t.innerHTML = `<span class="t">${new Date().toTimeString().slice(0, 8)}</span>${esc(msg)}`; $("#toasts").appendChild(t);
+  while($("#toasts").children.length > 6) $("#toasts").firstChild.remove();
+  setTimeout(() => t.remove(), 7000);
+}
+$("#drop").onclick = () => $("#pick").click(); $("#pick").onchange = e => addFiles(e.target.files);
+["dragover","dragenter"].forEach(t => $("#drop").addEventListener(t, e => { e.preventDefault(); $("#drop").classList.add("on"); }));
+["dragleave","drop"].forEach(t => $("#drop").addEventListener(t, e => { e.preventDefault(); $("#drop").classList.remove("on"); }));
+$("#drop").addEventListener("drop", e => addFiles(e.dataTransfer.files));
+
+$("#run").onclick = async () => {
+  const fd = new FormData(); picked.forEach(p => fd.append("files", p.f));
+  fd.append("samples", [...samples].join(","));
+  fd.append("models", [...document.querySelectorAll(".mod:checked")].map(c => c.value).join(","));
+  $("#run").disabled = true; $("#prog").hidden = false; $("#res").hidden = true; $("#state").textContent = "Đang gửi ảnh…";
+  const r = await fetch("/api/jobs", {method:"POST", body:fd});
+  if(!r.ok){ $("#state").textContent = "Lỗi: " + (await r.text()); toast("✗ Tải lên lỗi"); $("#run").disabled = false; return; }
+  job = (await r.json()).job; seen = 0;
+  picked = []; samples.clear(); document.querySelectorAll(".g.sel").forEach(g => g.classList.remove("sel")); drawFiles();   // không giữ ảnh lượt trước
+  poll();
+};
+
+async function poll(){
+  const j = await (await fetch(`/api/jobs/${job}`)).json();
+  $("#state").textContent = `Lượt ${job} · ${j.pages.length} ảnh · ${j.state}`; $("#log").textContent = j.log.join("\n");
+  const pc = Math.round(100 * (j.progress || 0));
+  $("#barf").style.width = pc + "%"; $("#pct").textContent = `${pc}% · ${j.elapsed_s ?? 0} s`;
+  (j.events || []).slice(seen).forEach(e => toast(e.msg)); seen = (j.events || []).length;   // thông báo xong từng bước
+  const key = job + ":" + j.stamp + ":" + j.state;           // kết quả hiện dần: vẽ lại khi có thêm mô hình xong
+  if(Object.keys(j.results).length && key !== shown){ shown = key; const y = scrollY; result = j; showTabs(); scrollTo(0, y); }
+  if(j.state === "xong"){ upd(); return; }
+  if(j.state === "lỗi"){ $("#log").textContent = j.error; upd(); return; }
+  setTimeout(poll, 2000);
+}
+
+const best = pg => { const v = Object.entries(pg.cer || {}); return v.length ? v.sort((a, b) => a[1] - b[1])[0][0] : null; };
+function showTabs(){
+  $("#res").hidden = false;
+  const sids = result.pages.filter(s => result.results[s]);
+  $("#tabs").innerHTML = sids.map(s => { const g = result.results[s].cer?.gemma;
+    return `<button class="tab" data-s="${s}">${s}${g != null ? ` · CER ${g}%` : ""}</button>`; }).join("");
+  $("#tabs").onclick = e => { const t = e.target.closest(".tab"); if(t) show(t.dataset.s); };
+  show(sids.includes(cur) ? cur : sids[0]);   // giữ trang đang xem khi có thêm cột mới
+}
+
+function show(sid){
+  cur = sid; document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.s === sid));
+  const pg = result.results[sid], F = p => `/files/${job}/${p}`, b = best(pg);
+  const name = Object.fromEntries(pg.models.map(m => [m.key, m.name]));
+  let h = `<div class="stats">` + pg.models.map(m => `<div class="stat ${m.key === b ? "best" : ""}"><div class="n">${esc(m.name)}</div>
+      <div class="v">${pg.cer[m.key] != null ? pg.cer[m.key] + "%" : "—"}</div><div class="n">${pg.has_label ? "CER so với nhãn" : "ảnh không có nhãn"} · ⏱ ${pg.timing_s[m.key] ?? "?"} s</div>
+      <div class="tok">${tokTxt((pg.tokens || {})[m.key])}</div></div>`).join("") + `</div>`;
+  const sm = pg.stage_ms || {}, SN = {stage1_layout_ms:"1 tách ô", stage2_dl_ms:"2 đặc trưng", stage2b_ms:"2b U-Net che gạch", stage3_pass1_ms:"3 Gemma đọc", stage5_post_ms:"5 hậu xử lý"};
+  if(Object.keys(sm).length) h += `<p class="stages">Thời gian từng bước của pipeline: ${Object.entries(SN).filter(([k]) => k in sm).map(([k, n]) => `<b>${n}</b> ${(sm[k] / 1000).toFixed(1)} s`).join(" · ")}</p>`;
+  if(pg.error) h += `<p class="err">Pipeline lỗi ở bước ${esc(pg.failed_stage)}: ${esc(pg.error)}</p>`;
+  const de = pg.de, list = x => (Array.isArray(x) ? x : x ? [x] : []);
+  h += `<div class="ctx"><div><h3>Đề bài ${de ? "" : "<span class='muted'>(ảnh tải lên: không có đề trong dữ liệu)</span>"}</h3>${de ? `
+      ${de.chu_de ? `<div><b>Chủ đề:</b> ${esc(de.chu_de)}</div>` : ""}
+      ${list(de.de_bai).length ? `<b>Dạng câu hỏi:</b><ol>${list(de.de_bai).map(d => `<li>${esc(d)}</li>`).join("")}</ol>` : ""}
+      ${list(de.ky_hieu).length ? `<b>Ký hiệu:</b><ol>${list(de.ky_hieu).map(d => `<li>${esc(d)}</li>`).join("")}</ol>` : ""}
+      <div class="muted">Bối cảnh đề này được đưa vào prompt (bối cảnh v2: chủ đề, dạng câu hỏi, ký hiệu).</div>` : ""}</div>
+    <div><h3>Prompt gửi Gemma <span class="kindtag">phiếu ${pg.kind} · tự nhận</span></h3>
+      ${pg.prompt ? `<pre><span class="sys">[system] ${esc(pg.prompt.system)}</span>\n\n[user] ${esc(pg.prompt.user)}</pre>` : "—"}
+      <div class="muted">Kèm ${pg.cells.filter(c => c.gemma_in).length + 1} ảnh: trang đầy đủ + từng ô đã cắt và che gạch.</div></div></div>`;
+  h += step(1, "Ảnh gốc → tách ô theo đường kẻ", `phiếu ${pg.kind} (tự nhận) · tìm được ${pg.n_boxes ?? "?"} khung ô; ô viền cam = chữ tràn lề dưới`) +
+       `<div class="two"><div><img src="${F(pg.page)}"><div class="cap">Ảnh đưa vào</div></div><div><img src="${F(pg.boxes)}"><div class="cap">Bước 1: khung ô và số thứ tự</div></div></div>`;
+  h += step(2, "Từng ô: U-Net tìm nét gạch xóa → che → ảnh gửi mô hình", "đầu ra của bước trước là đầu vào của bước sau; bấm từng ô để mở");
+  h += pg.cells.map((c, i) => cellBlock(c, i, F, name, pg)).join("");
+  h += step(3, "Kết quả cả trang (đã qua bước 5: hậu xử lý)", pg.has_label ? "" : "ảnh không có nhãn nên không tô lệch") +
+       (pg.has_label ? `<p class="legend muted">Tô <span class="i">vàng</span> = mô hình thừa hoặc đọc sai · <span class="d">đỏ</span> (cột Nhãn) = pipeline đề xuất (Gemma) đọc thiếu</p>` : "") +
+       `<table><tr>${pg.has_label ? "<th>Nhãn</th>" : ""}${pg.models.map(m => `<th>${esc(m.name)}${cerPill(pg.cer[m.key], m.key === b)}</th>`).join("")}</tr>
+       <tr>${pg.has_label ? `<td class="math">${pg.label_html}</td>` : ""}${pg.models.map(m => `<td class="math">${pg.page_html[m.key] || ""}</td>`).join("")}</tr></table>`;
+  $("#page").innerHTML = h; math($("#page"));
+}
+
+$("#page").addEventListener("click", async e => {   // Thử JEV: chấm văn bản người dùng sửa với ảnh gốc của ô
+  if(!e.target.classList.contains("jevbtn")) return;
+  const box = e.target.closest(".jevtry"), ta = box.querySelector("textarea"), out = box.querySelector(".jevres");
+  const fd = new FormData(); fd.append("job_id", job); fd.append("sid", ta.dataset.sid); fd.append("k", ta.dataset.k); fd.append("text", ta.value);
+  out.textContent = "đang chấm…"; e.target.disabled = true;
+  try{
+    const r = await fetch("/api/jev_score", {method:"POST", body:fd});
+    const d = r.ok ? await r.json() : null;
+    out.innerHTML = d ? jevChip([d.score, d.route]).replace('<div class="tok">', "<span>").replace("</div>", "</span>") : "lỗi: " + esc(await r.text());
+  } finally { e.target.disabled = false; }
+});
+
+const ROUTE = {accept: ["chấp nhận", "g"], review: ["xem lại", ""], fallback: ["loại", "r"]};
+const jevChip = v => v ? `<div class="tok">JEV <span class="pill ${ROUTE[v[1]][1]}">${v[0].toFixed(2)} · ${ROUTE[v[1]][0]}</span></div>` : "";
+const fmt = n => (n ?? 0).toLocaleString("vi-VN");
+const tokTxt = t => t && (t[0] || t[1]) ? `token vào ${fmt(t[0])} · ra ${fmt(t[1])}` : "token: —";
+const step = (n, t, s) => `<div class="step"><b>${n}</b>${t}<span>${s || ""}</span></div>`;
+const cerPill = (v, good) => v == null ? "" : `<span class="pill ${good ? "g" : v > 15 ? "r" : ""}">${v}%</span>`;
+function cellBlock(c, i, F, name, pg){
+  const strike = c.unet_score == null ? "" : c.n_strikes ? `điểm ${c.unet_score} ≥ ${c.th_high} → che ${c.n_strikes} vùng gạch` : `điểm ${c.unet_score} < ${c.th_high} → giữ nguyên`;
+  const flow = c.img_in ? `<div class="flow">
+      <div><div class="lab">Ảnh ô cắt</div><img src="${F(c.img_in)}"></div><div class="arr">↓</div>
+      <div><div class="lab">U-Net: xác suất nét gạch (đỏ) · ${strike}</div>${c.img_prob ? `<img src="${F(c.img_prob)}">` : "—"}</div><div class="arr">↓</div>
+      <div><div class="lab">Ảnh gửi mô hình</div>${c.gemma_in ? `<img src="${F(c.gemma_in)}">` : '<div class="muted">ô ngoài khung: Gemma đọc từ ảnh trang</div>'}</div></div>`
+    : `<p class="muted" style="padding:0 12px">Không cắt được ô này (bố cục không tin cậy): Gemma đọc từ ảnh cả trang.</p>`;
+  const keys = Object.keys(c.html);
+  const rows = (c.label_html != null ? `<tr><th>Nhãn</th><td class="math">${c.label_html}</td></tr>` : "") +
+    keys.map(k => `<tr${k === "jev_best" ? ' class="best"' : ""}><th>${c.jev_pick === k ? "★ " : ""}${esc(name[k] || k)}${k === "jev_best" && c.jev_pick ? ` <span class="muted">(lấy từ ${esc(name[c.jev_pick] || c.jev_pick)})</span>` : ""}${cerPill(c.cer[k], false)}${jevChip(c.jev && c.jev[k])}${c.tok && c.tok[k] ? `<div class="tok">${tokTxt(c.tok[k])}</div>` : ""}</th><td class="math">${c.html[k]}</td></tr>`).join("");
+  return `<details class="cell" ${i < 2 ? "open" : ""}><summary>Ô #${c.k + 1} · Câu ${esc(c.so_cau)}${c.margin ? " · ngoài khung" : ""}
+      <span class="k">${c.crossout_prob != null ? "xác suất có gạch " + c.crossout_prob.toFixed(2) : ""}</span></summary>${flow}
+      <div style="padding:0 12px 10px"><table>${rows}</table>
+      ${c.img_orig && c.jev ? `<div class="jevtry"><b>Thử JEV</b> <span class="muted">sửa văn bản (đổi số, xóa dòng, thêm chữ...) rồi bấm Chấm: đúng hơn → điểm cao hơn</span>
+        <textarea rows="3" data-sid="${pg.sid}" data-k="${c.k}">${esc(c.texts.gemma || "")}</textarea>
+        <button class="jevbtn">Chấm</button> <span class="jevres"></span></div>` : ""}
+      <details class="raw"><summary>Gemma: đầu ra thô (bước 3) trước hậu xử lý${c.rules.length ? " · luật áp dụng: " + esc(c.rules.join(", ")) : ""}</summary><div class="math">${c.gemma_raw_html}</div></details></div></details>`;
+}
+</script>
+</body>
+</html>

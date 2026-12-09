@@ -584,6 +584,37 @@ def erase_strikes(image: Image.Image, boxes: list[dict]) -> Image.Image:
     return out
 
 
+def erase_strikes_soft(
+    image: Image.Image,
+    prob_map: np.ndarray,
+    scale: float,
+    th: float = 0.55,
+    dilate_px: int = 4,
+    feather_px: int = 2,
+) -> Image.Image:
+    """Pixel-level soft masking of U-Net strike probabilities onto paper background."""
+    from PIL import ImageFilter
+
+    rgb = image.convert("RGB")
+    arr = np.asarray(rgb, dtype=np.float32)
+    bg = np.percentile(arr.reshape(-1, 3), 90, axis=0).astype(np.float32)
+
+    vh = max(1, min(prob_map.shape[0], round(rgb.height * scale)))
+    vw = max(1, min(prob_map.shape[1], round(rgb.width * scale)))
+    valid_pm = np.clip(prob_map[:vh, :vw], 0.0, 1.0)
+
+    bin_mask = Image.fromarray(((valid_pm >= th) * 255).astype(np.uint8), mode="L")
+    up_mask = bin_mask.resize((rgb.width, rgb.height), Image.BILINEAR)
+    if dilate_px > 0:
+        up_mask = up_mask.filter(ImageFilter.MaxFilter(2 * dilate_px + 1))
+    if feather_px > 0:
+        up_mask = up_mask.filter(ImageFilter.GaussianBlur(radius=feather_px))
+
+    alpha = (np.asarray(up_mask, dtype=np.float32) / 255.0)[..., None]
+    blended = np.clip(arr * (1.0 - alpha) + bg[None, None, :] * alpha, 0.0, 255.0).astype(np.uint8)
+    return Image.fromarray(blended, mode="RGB")
+
+
 def erase_strikes_on_page(page: Image.Image, cell_rows: list[tuple[int, int]], cell_boxes: list[list[dict]]) -> Image.Image:
     """Ảnh trang đã tô nền lên các đoạn bị gạch của mọi ô. Ô i được cắt bằng crop((0, y0, W, y1)) (src/blocks*,
     page_prep) nên khung trong toạ độ ô chỉ cần cộng y0. Không che trang thì mô hình vẫn đọc lại chữ gạch từ ảnh trang."""

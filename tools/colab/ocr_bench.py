@@ -1,5 +1,5 @@
 """So sánh các mô hình OCR được gợi ý trên r/LocalLLaMA ("Recommended models for OCR?") với bài toán phiếu bài giải:
-zero-shot rồi LoRA trên cùng dữ liệu train v8, chấm trên dev/test như Gemma 4 (tools/colab/ocr_models_bench.ipynb).
+zero-shot rồi LoRA trên cùng dữ liệu train v8, chấm trên dev/test như Gemma 4 (notebooks/04_ocr_benchmark/colab_ocr_models_bench.ipynb).
 
 Giao thức (giống nhau cho mọi mô hình, để so công bằng giữa các mô hình nhỏ):
 - Đơn vị đọc = MỘT ô cắt (data/ft_v8/work/blocks, cùng bộ cắt của phương pháp đề xuất) → mô hình chỉ chép nội dung ô.

@@ -41,7 +41,7 @@ UNLABELED = ["data/baigiai_2026_10_26_unlabeled/images", "data/baigiai_2026_10_2
              "data/baigiai_2026_10_26_unlabeled/snapshot.json"]  # 410 trang chưa nhãn (scripts/build_unlabeled_dataset.py)
 
 def ft_v8_items() -> list[str]:
-    """Dữ liệu train v8 cho tools/colab/gemma_lora_train_v8.ipynb: ô cắt + trang gạch tổng hợp dựng lại trên Colab
+    """Dữ liệu train v8 cho notebooks/02_gemma_finetune/gemma31b_qlora_v8_cells.ipynb: ô cắt + trang gạch tổng hợp dựng lại trên Colab
     (tất định), nên chỉ cần ảnh gốc, nhãn, và công thức ngoài đã chọn (ext.jsonl + đúng các ảnh nó dùng)."""
     import json
     items = [p for p in DATA if not p.startswith("data/ft/")]
@@ -81,7 +81,7 @@ if __name__ == "__main__":
             pack(ROOT / "dist/ft_v8_cells.zip", ft_v8_cells_items(), zipfile.ZIP_STORED)
     elif "--unlabeled" in sys.argv:   # → KLTN/data/unlabeled410.zip (~580MB, PNG đã nén sẵn)
         pack(ROOT / "dist/unlabeled410.zip", UNLABELED, zipfile.ZIP_STORED)
-    elif "--extra" in sys.argv:   # → KLTN/data/infer_extra.zip (nhỏ, dùng cho tools/colab/gemma_infer_all.ipynb)
+    elif "--extra" in sys.argv:   # → KLTN/data/infer_extra.zip (nhỏ, dùng cho notebooks/03_pipeline_inference/gemma31b_lora_infer_all_2174p.ipynb)
         pack(ROOT / "dist/infer_extra.zip", EXTRA, zipfile.ZIP_DEFLATED)
     elif "--code-only" not in sys.argv:
         pack(ROOT / "dist/ft_data.zip", DATA, zipfile.ZIP_STORED)  # PNG đã nén sẵn

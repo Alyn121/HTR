@@ -78,7 +78,7 @@ def test_cli_models_train_and_infer_model_dry_runs(capsys):
 
     assert cli.main(["train", "gemma4_31b_qlora", "--dry-run"]) == 0
     tr_gemma = json.loads(capsys.readouterr().out)
-    assert "tools/colab/a100_all.ipynb" in tr_gemma["notebooks"]
+    assert "notebooks/06_post_defense/a100_rerun_ablation_percell.ipynb" in tr_gemma["notebooks"]
 
     assert cli.main(["infer-model", "lightonocr_3_1b_hr", "--dry-run"]) == 0
     inf_hr = json.loads(capsys.readouterr().out)

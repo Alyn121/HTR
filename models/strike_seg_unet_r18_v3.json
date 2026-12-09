@@ -1,0 +1,13 @@
+{
+ "th": 0.55,
+ "th_high": 0.925,
+ "chon_tren": "dev (giữ ngưỡng vận hành giống v2; train tiếp từ v2 6 epoch trên GTX 1650 với --v3-block --block-prob 0.25)",
+ "ckpt_goc": "models/strike_seg_unet_r18_v3.pt (train tiếp từ v2, epoch 5/6, AP_o dev 0.9178, co_vung F1 0.786 vs v2 0.759)",
+ "thay_doi": "nét gạch khối đa dòng (--v3-block, block_prob=0.25) và mẫu âm gạch chân (scripts/strike_seg_train.py)",
+ "dev_metrics": {
+  "n": 591,
+  "AP_o": 0.9178,
+  "co_vung": {"TP": 127, "FP": 60, "FN": 9, "P": 0.679, "R": 0.934, "F1": 0.786},
+  "co_vung_va_mlp>=0.5": {"TP": 101, "FP": 21, "FN": 35, "P": 0.828, "R": 0.743, "F1": 0.783}
+ }
+}

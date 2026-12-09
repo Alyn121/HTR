@@ -560,7 +560,8 @@ def plot_aux_strike_models():
         if i == 0:
             extra = "  (AUC 0,815)"
         elif i == 2:
-            extra = "  (AUC 0,861; AP 0,705)"
+            # Trên tập 2.179 ô đối chiếu Heil (AUC 0,861); trên 2.245 ô bước 1 là AP 0,705.
+            extra = "  (AUC 0,861; AP 0,677)"
         elif i == 3:
             extra = "  (AP test 0,869)"
         ax1.text(v + 0.015, i, f"F1 = {vn(v, 3)}{extra}", va="center", ha="left", fontsize=7.6, fontweight="bold" if i == 3 else "normal", color=INK)

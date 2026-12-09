@@ -1,6 +1,6 @@
 """Sinh notebook Colab A100 (40/80 GB) chỉ train LoRA + suy luận lại cho các mô hình nặng của bench OCR.
 
-python -X utf8 tools/colab/make_lora_a100_notebook.py   →  tools/colab/ocr_lora_a100.ipynb
+python -X utf8 tools/colab/make_lora_a100_notebook.py   →  notebooks/04_ocr_benchmark/colab_ocr_lora_ocria_qwen3vl.ipynb
 
 Dùng cùng code (tools/colab/ocr_bench.py, tools/kaggle/bench_worker.py) và CÙNG thư mục Drive với lượt Kaggle
 (KLTN/ocr_bench/<RUN_TAG>/<model>): zero-shot đã chạy trên Kaggle được dùng lại (status.json "zeroshot": "ok"),
@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE / "ocr_lora_a100.ipynb"
+OUT = HERE.parents[1] / "notebooks/04_ocr_benchmark/colab_ocr_lora_ocria_qwen3vl.ipynb"
 
 INTRO = """# LoRA trên Colab A100 — OCRia-1 và Qwen3-VL-8B (train → suy luận lại dev + test)
 

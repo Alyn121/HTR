@@ -1,4 +1,4 @@
-"""Sinh tools/colab/pipeline_bench_a100.ipynb: Qwen3-VL-8B / OCRia-1 / LightOnOCR-3-1B (adapter LoRA của bench đọc từng ô)
+"""Sinh notebooks/04_ocr_benchmark/colab_percell_bench_lora.ipynb: Qwen3-VL-8B / OCRia-1 / LightOnOCR-3-1B (adapter LoRA của bench đọc từng ô)
 SUY LUẬN qua đúng pipeline của Gemma ở cấu hình cuối (scripts/run_pipeline_v8.py --strike-mode erase, cùng config,
 câu lệnh, U-Net, Bước 5) bằng server vLLM — không train gì thêm.
 
@@ -264,7 +264,7 @@ def main() -> int:
     for c in nb["cells"]:
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "cell", "exec")
-    out = Path(__file__).with_name("pipeline_bench_a100.ipynb")
+    out = Path(__file__).resolve().parents[2] / "notebooks/04_ocr_benchmark/colab_percell_bench_lora.ipynb"
     out.write_text(json.dumps(nb, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"→ {out}")
     return 0

@@ -26,6 +26,7 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src.strike_seg import build_model, mil_score, to_arrays  # noqa: E402  (mô hình dùng chung với pipeline)
+from src.strike_localize import ink_mask  # noqa: E402
 DATA = ROOT / "results_v8_trace/strike_seg"
 AMP = False   # fp16 trên GTX 16xx (không có tensor core) cho logit NaN → huấn luyện fp32
 KINDS = ["đơn", "kép", "nghiêng", "chéo", "chữ X", "lượn sóng", "zigzag", "tô rối", "tô đen"]
@@ -57,14 +58,16 @@ def draw_strike(im: Image.Image, mask: Image.Image, oy, ox, a, b, x0, x1, kind, 
 
     def stroke(pts):
         jit = [(x + rnd.uniform(-1.5, 1.5), y + rnd.uniform(-1.5, 1.5)) for x, y in pts]
-        di.line(jit, fill=col, width=w, joint="curve"); dm.line(jit, fill=255, width=w + 2, joint="curve")
+        di.line(jit, fill=col, width=w, joint="curve")
+        dm.line(jit, fill=255, width=w + 2, joint="curve")
 
     if kind == "tô đen":
         cx, cy = (gx0 + gx1) / 2, (top + bot) / 2
         rx, ry = (gx1 - gx0) / 2 + 4, 0.42 * (bot - top)
         pts = [(cx + rx * rnd.uniform(0.85, 1.1) * np.cos(t), cy + ry * rnd.uniform(0.8, 1.1) * np.sin(t))
                for t in np.linspace(0, 2 * np.pi, 14, endpoint=False)]
-        di.polygon(pts, fill=col); dm.polygon(pts, fill=255)
+        di.polygon(pts, fill=col)
+        dm.polygon(pts, fill=255)
     elif kind in ("chéo", "chữ X"):
         stroke(_curve((gx0, bot - 0.1 * h), (gx1, top + 0.1 * h), rnd.uniform(-0.1, 0.1) * h))
         if kind == "chữ X":
@@ -86,11 +89,73 @@ def draw_strike(im: Image.Image, mask: Image.Image, oy, ox, a, b, x0, x1, kind, 
             stroke(_curve((gx0, yc + off - slope), (gx1, yc + off + slope), rnd.uniform(-0.15, 0.15) * h))
 
 
-def synth(row: dict, rnd: random.Random):
-    """(ảnh, mặt nạ, (từ bị gạch, kiểu)) — gạch 1–4 từ liền nhau của một dòng."""
+def draw_block_strike(im: Image.Image, mask: Image.Image, oy: int, ox: int, all_units: list, kind: str, rnd: random.Random):
+    """Synthesize large multi-line block cancellations (X / diagonal slashes) for v3 training."""
+    lines = sorted({(u[0], u[1]) for u in all_units})
+    if len(lines) < 2:
+        a, b = lines[0]
+        lw = [u for u in all_units if (u[0], u[1]) == (a, b)]
+        draw_strike(im, mask, oy, ox, a, b, lw[0][2], lw[-1][3], "chữ X", rnd)
+        return
+
+    k_lines = rnd.randint(2, min(5, len(lines)))
+    s_idx = rnd.randrange(len(lines) - k_lines + 1)
+    chosen = set(lines[s_idx : s_idx + k_lines])
+    block_units = [u for u in all_units if (u[0], u[1]) in chosen]
+    y0 = oy + 2 * min(u[0] for u in block_units)
+    y1 = oy + 2 * max(u[1] for u in block_units)
+    x0 = max(0, ox + 2 * min(u[2] for u in block_units) - 8)
+    x1 = min(im.width, ox + 2 * max(u[3] for u in block_units) + 8)
+
+    rgb = np.asarray(im)
+    sub = rgb[max(0, y0):min(im.height, y1), max(0, x0):min(im.width, x1)]
+    dark = sub.mean(axis=2) < 140 if sub.size else None
+    col = tuple(int(v) for v in np.median(sub[dark], axis=0)) if dark is not None and dark.any() else (30, 30, 90)
+    di, dm = ImageDraw.Draw(im), ImageDraw.Draw(mask)
+    w = rnd.randint(3, 7)
+
+    def _bstroke(p0, p1):
+        pts = _curve(p0, p1, rnd.uniform(-0.08, 0.08) * max(1, y1 - y0))
+        jit = [(x + rnd.uniform(-2.0, 2.0), y + rnd.uniform(-2.0, 2.0)) for x, y in pts]
+        di.line(jit, fill=col, width=w, joint="curve")
+        dm.line(jit, fill=255, width=w + 4, joint="curve")
+
+    if kind == "block_X":
+        _bstroke((x0, y0), (x1, y1))
+        _bstroke((x0, y1), (x1, y0))
+    elif kind == "block_box_X":
+        di.rectangle((x0, y0, x1, y1), outline=col, width=max(2, w - 1))
+        dm.rectangle((x0, y0, x1, y1), outline=255, width=w + 2)
+        _bstroke((x0, y0), (x1, y1))
+        _bstroke((x0, y1), (x1, y0))
+    else:
+        _bstroke((x0, y1), (x1, y0))
+        if rnd.random() < 0.5:
+            _bstroke((x0 + 12, y1), (x1 - 12, y0))
+
+    # Mark crossed ink inside the cancelled block so U-Net learns block-level suppression
+    M, m_oy, m_ox = ink_mask(im)
+    mh, mw = M.shape
+    hy0, hy1 = max(0, (y0 - m_oy) // 2), min(mh, (y1 - m_oy) // 2 + 1)
+    hx0, hx1 = max(0, (x0 - m_ox) // 2), min(mw, (x1 - m_ox) // 2 + 1)
+    if hy1 > hy0 and hx1 > hx0:
+        m_arr = np.asarray(mask, dtype=np.uint8).copy()
+        ys, xs = np.where(M[hy0:hy1, hx0:hx1])
+        for ry, rx in zip(ys, xs):
+            py, px = m_oy + 2 * (hy0 + int(ry)), m_ox + 2 * (hx0 + int(rx))
+            m_arr[max(0, py - 1):min(im.height, py + 3), max(0, px - 1):min(im.width, px + 3)] = 255
+        mask.paste(Image.fromarray(m_arr, mode="L"))
+
+
+def synth(row: dict, rnd: random.Random, v3_block: bool = False, block_prob: float = 0.25):
+    """(ảnh, mặt nạ, (từ bị gạch, kiểu)) — gạch 1–4 từ liền nhau hoặc gạch khối đa dòng (v3)."""
     im = Image.open(row["path"]).convert("RGB")
     mask = Image.new("L", im.size, 0)
     units = row["units"]
+    if v3_block and rnd.random() < block_prob and len({(u[0], u[1]) for u in units}) >= 2:
+        bkind = rnd.choice(["block_X", "block_diag", "block_box_X"])
+        draw_block_strike(im, mask, row["oy"], row["ox"], units, bkind, rnd)
+        return im, mask, (units, bkind)
     a, b = rnd.choice(sorted({(u[0], u[1]) for u in units}))
     lw = [u for u in units if (u[0], u[1]) == (a, b)]
     kind = rnd.choices(KINDS, KIND_W)[0]
@@ -119,10 +184,10 @@ def underline(row: dict, rnd: random.Random) -> Image.Image:
 
 class Mix(torch.utils.data.Dataset):
     """Chỉ số → mẫu theo tỉ lệ synth : clean : pos = 2 : 1 : 1; tăng cường độ đậm mực."""
-    def __init__(self, rows, n, seed=0):
+    def __init__(self, rows, n, seed=0, v3_block: bool = False, block_prob: float = 0.25):
         self.clean = [r for r in rows if r["clean"] and r.get("units")]
         self.pos = [r for r in rows if r["y"] and not r["unsure"]]
-        self.n, self.seed = n, seed
+        self.n, self.seed, self.v3_block, self.block_prob = n, seed, v3_block, block_prob
 
     def __len__(self):
         return self.n
@@ -131,7 +196,7 @@ class Mix(torch.utils.data.Dataset):
         rnd = random.Random(self.seed * 1_000_003 + i)
         t = ("synth", "synth", "clean", "pos")[i % 4]
         if t == "synth":
-            im, mask, _ = synth(rnd.choice(self.clean), rnd)
+            im, mask, _ = synth(rnd.choice(self.clean), rnd, v3_block=self.v3_block, block_prob=self.block_prob)
         elif t == "clean":
             row = rnd.choice(self.clean)
             im = underline(row, rnd) if rnd.random() < 0.4 else Image.open(row["path"]).convert("RGB")
@@ -161,13 +226,16 @@ def loss_fn(logits, y, valid, kind):
 
 # ----------------------------------------------------------------- chấm
 def ap(score, y):
-    o = np.argsort(-np.asarray(score)); h = np.asarray(y, dtype=float)[o]
+    o = np.argsort(-np.asarray(score))
+    h = np.asarray(y, dtype=float)[o]
     return float(((np.cumsum(h) / np.arange(1, len(h) + 1)) * h).sum() / max(1, h.sum()))
 
 
 def cm(p, y):
-    tp = sum(a and b for a, b in zip(p, y)); fp = sum(a and not b for a, b in zip(p, y))
-    fn = sum(b and not a for a, b in zip(p, y)); pr, rc = tp / max(1, tp + fp), tp / max(1, tp + fn)
+    tp = sum(a and b for a, b in zip(p, y))
+    fp = sum(a and not b for a, b in zip(p, y))
+    fn = sum(b and not a for a, b in zip(p, y))
+    pr, rc = tp / max(1, tp + fp), tp / max(1, tp + fn)
     return {"TP": tp, "FP": fp, "FN": fn, "P": round(pr, 3), "R": round(rc, 3), "F1": round(2 * pr * rc / max(1e-9, pr + rc), 3)}
 
 
@@ -186,7 +254,10 @@ def evaluate(model, rows, dev, pix_th=0.5, min_px=20):
     sc, has, y, mlp = [], [], [], []
     for r in rows:
         s, pm, _ = predict(model, r["path"], dev)
-        sc.append(s); has.append(int((pm >= pix_th).sum()) >= min_px); y.append(r["y"]); mlp.append(r["mlp"] or 0.0)
+        sc.append(s)
+        has.append(int((pm >= pix_th).sum()) >= min_px)
+        y.append(r["y"])
+        mlp.append(r["mlp"] or 0.0)
     res = {"n": len(rows), "AP_o": round(ap(sc, y), 4), "AP_convmlp": round(ap(mlp, y), 4), "co_vung": cm(has, y),
            "co_vung_va_mlp>=0.5": cm([h and m >= 0.5 for h, m in zip(has, mlp)], y),
            "co_vung_va_mlp>=0.8": cm([h and m >= 0.8 for h, m in zip(has, mlp)], y)}
@@ -205,8 +276,15 @@ def main():
     p.add_argument("--split", default="dev")
     p.add_argument("--workers", type=int, default=2, help="tiến trình nạp dữ liệu (mỗi tiến trình nạp lại torch, ~0,5 GB RAM)")
     p.add_argument("--ckpt", default=str(DATA / "unet_r18_best.pt"))
+    p.add_argument("--out-ckpt", default=None, help="đường dẫn lưu checkpoint đầu ra (mặc định giống --ckpt)")
     p.add_argument("--init", default=None, help="train tiếp từ checkpoint này (vd models/strike_seg_unet_r18.pt)")
+    p.add_argument("--v3-block", action="store_true", default=False,
+                   help="bật tổng hợp nét gạch chéo/khối đa dòng (v3) và mẫu âm gạch chân")
+    p.add_argument("--block-prob", type=float, default=0.25,
+                   help="tỉ lệ mẫu tổng hợp dùng nét gạch khối đa dòng khi bật --v3-block")
     a = p.parse_args()
+    out_ckpt = Path(a.out_ckpt) if a.out_ckpt else Path(a.ckpt)
+    out_ckpt.parent.mkdir(parents=True, exist_ok=True)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     rows = json.loads((DATA / "cells.json").read_text(encoding="utf-8"))
     split = lambda s: [r for r in rows if r["split"] == s]  # noqa: E731
@@ -225,7 +303,10 @@ def main():
     scaler = torch.amp.GradScaler("cuda", enabled=AMP and dev == "cuda")
     best, log = -1.0, []
     for ep in range(a.epochs):
-        dl = torch.utils.data.DataLoader(Mix(tr, a.steps * a.batch, seed=ep), batch_size=a.batch, num_workers=a.workers)
+        dl = torch.utils.data.DataLoader(
+            Mix(tr, a.steps * a.batch, seed=ep, v3_block=a.v3_block, block_prob=a.block_prob),
+            batch_size=a.batch, num_workers=a.workers,
+        )
         t0, run = time.time(), 0.0
         for i, (x, y, valid, kind) in enumerate(dl):
             x, y, valid, kind = x.to(dev), y.to(dev), valid.to(dev), kind.to(dev)
@@ -233,7 +314,10 @@ def main():
                 lg = model(x)
             loss = loss_fn(lg.float(), y, valid, kind)
             opt.zero_grad(set_to_none=True)
-            scaler.scale(loss).backward(); scaler.step(opt); scaler.update(); sched.step()
+            scaler.scale(loss).backward()
+            scaler.step(opt)
+            scaler.update()
+            sched.step()
             run += float(loss)
             if (i + 1) % 200 == 0:
                 print(f"ep {ep} step {i + 1}/{a.steps} loss {run / (i + 1):.4f} ({time.time() - t0:.0f}s)", flush=True)
@@ -242,7 +326,7 @@ def main():
         print(f"ep {ep} dev:", json.dumps(r, ensure_ascii=False), flush=True)
         if r["AP_o"] > best:
             best = r["AP_o"]
-            torch.save(model.state_dict(), a.ckpt)
+            torch.save(model.state_dict(), out_ckpt)
         (DATA / "train_log.json").write_text(json.dumps(log, ensure_ascii=False, indent=1), encoding="utf-8")
     print("dev AP tốt nhất:", best)
 

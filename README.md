@@ -92,7 +92,8 @@ flowchart LR
 ├── configs_1026/               # Cấu hình YAML chuẩn cho GĐ2 (v7, v8, vLLM)
 ├── config*.yaml                # Cấu hình cho GĐ1 và các phiên bản thử nghiệm v1–v6
 ├── dashboard/                  # Web dashboard nội bộ (stdlib HTTP + JS) theo dõi tiến độ & xem lỗi từng trang
-├── tools/                      # Notebook/script huấn luyện và benchmark trên Colab / Kaggle / WSL CDM
+├── notebooks/                  # Notebook Colab / Kaggle theo chức năng, kèm log lượt chạy thật (xem notebooks/README.md)
+├── tools/                      # Script sinh notebook, tiện ích Colab / Kaggle / vast.ai, benchmark OCR
 ├── tests/                      # Bộ kiểm thử đơn vị & tích hợp (pytest)
 ├── docs/
 │   ├── REPRODUCIBILITY.md      # Hướng dẫn tái lập kết quả thực nghiệm trong khóa luận
