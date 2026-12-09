@@ -154,11 +154,14 @@ def merge_cell(m: str, adapter: Path, out: Path) -> Path:
         if m == "ocria_1":   # OpenRAIL-M: bản phái sinh phải kèm nguyên văn giấy phép + giữ giới hạn sử dụng
             from huggingface_hub import hf_hub_download
             shutil.copy(hf_hub_download(spec["id"], "LICENSE"), out / "LICENSE")
-    # kiểm tra: nạp lại đúng lớp, không thiếu trọng số (khoá đã theo tên mới nên không cần key_mapping)
+    # kiểm tra: nạp lại đúng như ob.load (cùng lớp + key_mapping: transformers lưu trả về tên khoá của checkpoint gốc,
+    # vd LightOnOCR language_model.model.*), không thiếu trọng số nào ngoài lm_head dùng chung
     cls = getattr(transformers, spec["cls"]) if spec.get("cls") else transformers.AutoModelForImageTextToText
-    _, info = cls.from_pretrained(out, output_loading_info=True, device_map="cpu", trust_remote_code=spec.get("trust", False))
-    miss = [k for k in info["missing_keys"] if "lm_head" not in k]
-    assert not miss and not info["unexpected_keys"], (m, miss[:3], info["unexpected_keys"][:3])
+    kw = {"key_mapping": spec["key_mapping"]} if spec.get("key_mapping") else {}
+    _, info = cls.from_pretrained(out, output_loading_info=True, device_map="cpu", trust_remote_code=spec.get("trust", False), **kw)
+    miss = sorted(k for k in info["missing_keys"] if "lm_head" not in k)
+    extra = sorted(info["unexpected_keys"])
+    assert not miss and not extra, (m, miss[:3], extra[:3])
     log(f"nạp lại {m}: đủ trọng số")
     return out
 

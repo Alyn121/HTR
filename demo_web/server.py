@@ -129,8 +129,8 @@ class CellModels:
                 self.status[m] = "đang nạp"
                 spec, adapter = dict(ob.MODELS[m]), str(ad)
                 merged = hf_merged(f"{HF_SLUG[m]}-lora-merged") if m in HF_SLUG else None
-                if merged:   # bản đã gộp sẵn trên HF: không cần adapter; khoá đã theo tên mới nên bỏ key_mapping
-                    spec.update(id=str(merged), key_mapping=None)
+                if merged:   # bản đã gộp sẵn trên HF: không cần adapter; giữ key_mapping (bản lưu theo tên khoá gốc)
+                    spec.update(id=str(merged))
                     adapter, ad = None, merged
                 elif not (ad / "adapter_config.json").is_file():
                     self.status[m] = f"thiếu adapter ({ad})"
