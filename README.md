@@ -253,6 +253,15 @@ Mô hình demo nạp từ Drive (đổi được bằng biến môi trường):
 
 ### 4. Dùng giao diện thử nghiệm
 
+![Web demo: trạng thái mô hình, tải ảnh, log pipeline và CER của từng mô hình](docs/images/demo_overview.png)
+
+<p align="center">
+  <img src="docs/images/demo_cell_compare.png" width="49%" alt="So kết quả từng ô của 4 mô hình với nhãn, tô chỗ lệch">
+  <img src="docs/images/demo_prompt.jpg" width="49%" alt="Thẻ CER, đề bài và prompt gửi Gemma">
+</p>
+
+*Ảnh chụp ngày 09/12/2026, trước khi thêm JEV; đã cắt bỏ mọi vùng có chữ viết tay của học sinh (ảnh trang, ô cắt, ảnh mẫu).*
+
 1. Chờ các chip trạng thái ở đầu trang chuyển **sẵn sàng** (3 mô hình đọc từng ô + JEV nạp ~3–4 phút sau mỗi lần bật web).
 2. **Chọn ảnh mẫu** (ưu tiên tập test, có nhãn) hoặc **tải ảnh phiếu A/B** của bạn lên.
 3. Tick các mô hình muốn so với Gemma: Qwen3-VL-8B, OCRia-1, LightOnOCR-3-1B HR, và **AI Judge JEV 2B**.
