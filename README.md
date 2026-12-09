@@ -92,6 +92,7 @@ flowchart LR
 ├── configs_1026/               # Cấu hình YAML chuẩn cho GĐ2 (v7, v8, vLLM)
 ├── config*.yaml                # Cấu hình cho GĐ1 và các phiên bản thử nghiệm v1–v6
 ├── dashboard/                  # Web dashboard nội bộ (stdlib HTTP + JS) theo dõi tiến độ & xem lỗi từng trang
+├── demo_web/                   # Web demo thử pipeline + 3 mô hình đọc từng ô + AI Judge JEV (chạy trên vast.ai)
 ├── notebooks/                  # Notebook Colab / Kaggle theo chức năng, kèm log lượt chạy thật (xem notebooks/README.md)
 ├── tools/                      # Script sinh notebook, tiện ích Colab / Kaggle / vast.ai, benchmark OCR
 ├── tests/                      # Bộ kiểm thử đơn vị & tích hợp (pytest)
@@ -177,6 +178,97 @@ pytest
 
 - Hướng dẫn chi tiết quy trình **Train & Infer mới nhất cho toàn bộ 14 mô hình** (CPU specialists, U-Net v1/v2, Gemma-4 QLoRA, OCRia-1, Qwen3-VL-8B, LightOnOCR-3-1B 1540/2352px, Gemini Flash-Lite): [docs/TRAINING.md](docs/TRAINING.md).
 - Danh mục lệnh tái lập từng bảng số liệu trong khóa luận: [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) và Phụ lục toàn văn tại [docs/thesis/latex/chapters/phuluc.tex](docs/thesis/latex/chapters/phuluc.tex).
+- Notebook Colab / Kaggle **kèm log của lượt chạy thật**, xếp theo chức năng: [notebooks/README.md](notebooks/README.md).
+
+---
+
+## Chạy trên vast.ai & Web demo
+
+Notebook trong `notebooks/` viết cho Colab nhưng chạy được trên máy thuê ở [vast.ai](https://vast.ai) mà không phải sửa:
+`tools/vast/setup_vast.sh` dựng module `google.colab` giả và kéo thư mục KLTN từ Google Drive về qua `rclone`.
+Cùng máy đó chạy được web demo để thử pipeline đề xuất trên ảnh phiếu A/B.
+
+### 1. Thuê máy và chuẩn bị
+
+- **GPU ≥ 80 GB** (A100 / H100 80 GB), **ổ ≥ 200 GB**: trọng số Gemma 4 31B bf16 ~62 GB + bản đã gộp LoRA ~58 GB + 3 mô hình đọc từng ô + JEV.
+  Chọn template có sẵn PyTorch / Jupyter (Python ở `/venv/main`).
+- Trên máy thuê:
+
+  ```bash
+  git clone https://github.com/Alyn121/HTR.git /content/KLTN && cd /content/KLTN
+  /venv/main/bin/pip install -r requirements.txt vllm peft fastapi uvicorn python-multipart
+  mkdir -p ~/.secrets
+  echo hf_xxx > ~/.secrets/HF_TOKEN               # token Hugging Face đã chấp nhận giấy phép Gemma 4
+  echo <id-thu-muc-KLTN> > ~/.secrets/KLTN_FOLDER_ID   # ID thư mục KLTN trên Drive (không ghi vào repo)
+  bash tools/vast/setup_vast.sh                   # lần đầu: in hướng dẫn tạo remote rclone 'gdrive', làm theo rồi chạy lại
+  ```
+
+  `setup_vast.sh` kéo các thư mục `code data models ft_lora ocr_bench` của Drive về `/content/drive/MyDrive/KLTN`,
+  và đẩy kết quả ngược lên Drive mỗi 10 phút (log `/content/vast_sync.log`). Chạy lại bao nhiêu lần cũng được.
+- Đặt trọng số và dữ liệu vào repo (không có trên GitHub, xem mục *Dữ liệu, Quyền riêng tư & Trọng số*):
+
+  ```bash
+  D=/content/drive/MyDrive/KLTN
+  cp $D/models/strike_seg_unet_* models/          # U-Net v1/v2 (*.pt) và U-Net v4 ensemble (*_v4_*)
+  for z in run1453 ft_data infer_extra; do unzip -q -o $D/data/$z.zip -d /content/KLTN; done
+  ```
+
+### 2. Chạy notebook
+
+Mở Jupyter của máy vast, chọn notebook trong `notebooks/` rồi *Run all*. Các ô `drive.mount()` / `userdata.get()` dùng bản giả
+(đọc khóa từ `~/.secrets/<TÊN>`). Hai notebook cũ gọi thẳng Google Drive API (`gemma_lora_train_v8b`, `gemma_vision_lora_train`)
+cần sửa sang `rclone` mới chạy được trên vast.
+
+> Không chạy notebook trên **cùng máy đang bật web demo**: notebook tắt vLLM (`pkill -f "vllm serve"`), xoá
+> `/content/merged_gemma_*` mà demo đang dùng và giải nén code đè lên `/content/KLTN`.
+
+### 3. Bật web demo
+
+```bash
+cd /content/KLTN && bash demo_web/start_vast.sh
+```
+
+Lần đầu script gộp LoRA `ft_lora/r16a32_lr1e-4_e2_lang/adapter` vào Gemma 4 31B (~15–30 phút, rồi xoá bản bf16 để trả ổ đĩa),
+bật vLLM FP8 ở cổng 8000 (`GEMMA_UTIL`, mặc định 0,72 VRAM) và web ở cổng 7860. Những lần sau bước nào đã xong thì bỏ qua.
+Web chỉ nghe trên `127.0.0.1`, xem từ máy của bạn qua đường hầm SSH:
+
+```bash
+ssh -p <cổng> -i ~/.ssh/<khóa_vast> root@<ip> -L 7860:localhost:7860    # rồi mở http://localhost:7860
+```
+
+| Lệnh | Khi nào dùng |
+|---|---|
+| `bash demo_web/restart_web.sh` | Sửa `demo_web/*.py` hoặc giao diện: chỉ bật lại web, vLLM giữ nguyên |
+| `bash demo_web/restart_demo.sh` | Bật lại toàn bộ (vLLM + web) |
+| `tail -f /content/demo_web.log /content/vllm_demo.log` | Xem log |
+
+Mô hình demo nạp từ Drive (đổi được bằng biến môi trường):
+
+| Thành phần | Đường dẫn mặc định | Biến |
+|---|---|---|
+| Gemma 4 31B + LoRA (pipeline đề xuất) | `ft_lora/r16a32_lr1e-4_e2_lang/adapter` | `TAG` (start_vast.sh), `DEMO_SERVED` |
+| U-Net v4 ensemble che nét gạch | `models/strike_seg_unet_v4_ens.json` (+ `_convnext.pt`, `_r34.pt`) | — |
+| Qwen3-VL-8B / OCRia-1 / LightOnOCR-3-1B HR + LoRA | `ocr_bench/kaggle_ocr_v1/<mô hình>/lora_train/adapter` | `DEMO_BENCH`, `DEMO_CELL_MODELS` (`""` = tắt) |
+| AI Judge JEV 2B (MiniCPM-OCR-Jev + LoRA) | `ft_lora/jev_vi_htr_v2` | `DEMO_JEV` |
+
+### 4. Dùng giao diện thử nghiệm
+
+1. Chờ các chip trạng thái ở đầu trang chuyển **sẵn sàng** (3 mô hình đọc từng ô + JEV nạp ~3–4 phút sau mỗi lần bật web).
+2. **Chọn ảnh mẫu** (ưu tiên tập test, có nhãn) hoặc **tải ảnh phiếu A/B** của bạn lên.
+3. Tick các mô hình muốn so với Gemma: Qwen3-VL-8B, OCRia-1, LightOnOCR-3-1B HR, và **AI Judge JEV 2B**.
+4. Bấm chạy. Mỗi trang hiện:
+   - **Từng bước xử lý**: tách ô theo đường kẻ → U-Net v4 tìm và che nét gạch → Gemma đọc → kiểm tra kết quả;
+   - **Kết quả từng ô** của mọi mô hình, tô chỗ lệch và CER nếu ảnh có nhãn;
+   - Nếu bật JEV: điểm tin cậy từng ô (*chấp nhận / xem lại / loại*), dấu ★ ở bản được chọn và cột **Best-of-N · JEV chọn**.
+5. Khung **Thử JEV** dưới mỗi ô: sửa văn bản (đổi một số, xoá một đoạn, thêm câu bịa…) rồi bấm *Chấm* để xem điểm JEV thay đổi.
+   JEV hợp dùng để **xếp hạng ô cần người xem lại**, chưa nên dùng như phán quyết đúng/sai: điểm tuyệt đối chưa hiệu chỉnh,
+   và văn bản lệch hẳn khỏi ảnh có thể được điểm cao hơn bản đọc gần đúng.
+
+Đánh giá JEV hàng loạt trên trang test qua chính API của web (AUROC, CER của Best-of-N, hiệu quả hàng đợi xem lại):
+
+```bash
+python -X utf8 demo_web/eval_jev.py --n 50      # trên máy vast, web demo đang chạy; kết quả: results_1026_v8/jev_eval_<lượt>.json
+```
 
 ---
 

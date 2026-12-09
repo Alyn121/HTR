@@ -8,7 +8,7 @@ set -euo pipefail
 REMOTE=${REMOTE:-gdrive}                       # remote rclone, gốc = thư mục KLTN (root_folder_id)
 FOLDER_ID=${FOLDER_ID:-$(cat ~/.secrets/KLTN_FOLDER_ID 2>/dev/null || true)}   # ID thư mục KLTN trên Drive (không ghi cứng vào repo)
 [ -n "$FOLDER_ID" ] || { echo "[vast] thiếu FOLDER_ID: FOLDER_ID=<id> bash $0  (hoặc echo <id> > ~/.secrets/KLTN_FOLDER_ID)"; exit 1; }
-PULL=${PULL:-"code data ft_lora ocr_bench"}    # thư mục con của KLTN cần kéo về trước khi chạy
+PULL=${PULL:-"code data models ft_lora ocr_bench"}    # thư mục con của KLTN cần kéo về trước khi chạy
 SYNC_MIN=${SYNC_MIN:-10}
 LOCAL=/content/drive/MyDrive/KLTN
 PY=${PY:-$( [ -x /venv/main/bin/python ] && echo /venv/main/bin/python || command -v python3 )}
