@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Weights-unclelake%2FHTR-FFD21E)](https://huggingface.co/unclelake/HTR)
 
-> **English Abstract:** This repository contains the source code, evaluation harness, hybrid 5-stage OCR pipeline, and LaTeX thesis manuscript for the graduation thesis *"Evaluating Vietnamese Handwritten Text Recognition with Multimodal Large Language Models"* (University of Engineering and Technology — Vietnam National University, Hanoi, 2026). The proposed hybrid pipeline combines image-based cell segmentation, four lightweight CPU specialist models, a ResNet18 U-Net strikethrough segmenter, dynamic page-level prompting, and QLoRA-tuned Gemma-4-31B, reducing normalized CER on 2,173 handwritten math/science exam sheets from **14.11%** (raw baseline) down to **7.31%** (**9.40%** on 518 unseen-writer test pages).
+> **English Abstract:** This repository contains the source code, evaluation harness, hybrid 5-stage OCR pipeline, and LaTeX thesis manuscript for the graduation thesis *"Evaluating Vietnamese Handwritten Text Recognition with Multimodal Large Language Models"* (University of Engineering and Technology — Vietnam National University, Hanoi, 2026). The proposed hybrid pipeline combines image-based cell segmentation, four lightweight CPU specialist models, a ResNet18 U-Net strikethrough segmenter, dynamic page-level prompting, and QLoRA-tuned Gemma-4-31B, reducing normalized CER on 518 unseen-writer test pages from **14.63%** (raw baseline) down to **8.97%** (**9.40%** without exam-question context).
 
 ---
 
@@ -60,23 +60,26 @@ flowchart LR
 
 ### 1. Phương pháp đề xuất so với Baseline trên Phiếu bài giải
 
-| Tập dữ liệu | Cấu hình | CER chuẩn hóa | Ghi chú |
-| :--- | :--- | :---: | :--- |
-| Toàn bộ có nhãn (2.173 trang) | Baseline (gọi trực tiếp mô hình gốc) | 14,11% | Không tiền/hậu xử lý |
-| Toàn bộ có nhãn (2.173 trang) | **Pipeline v8 cấu hình cuối (`--strike-mode erase`)** | **7,31%** | Giảm **48%** (KTC95%: $[-8{,}54;\ -5{,}78]$), WER $26{,}16\% \to 15{,}31\%$, 64,4% trang CER $< 5\%$, 71,8% ô khớp hoàn toàn |
-| Tập Test (518 trang, 7 lớp unseen writer) | Baseline | 14,63% | Không có trong tập train |
-| Tập Test (518 trang, 7 lớp unseen writer) | **Pipeline v8 cấu hình cuối (`--strike-mode erase`)** | **9,40%** | Kiểm chứng mù bằng Claude Sonnet trên 1.615 đoạn tin cậy cao cho kết quả tương đương (9,39%) |
+| Tập dữ liệu | Cấu hình | CER chuẩn hóa | WER chuẩn hóa | Ghi chú |
+| :--- | :--- | :---: | :---: | :--- |
+| **Test (518 trang, 7 lớp người viết mới)** | Baseline (gọi trực tiếp mô hình gốc) | 14,63% | 29,62% | Không tiền/hậu xử lý |
+| | Pipeline v8, không bối cảnh đề (U-Net v1) | 9,40% | 21,22% | Giảm 35,7% so với baseline |
+| | **Cấu hình cuối (U-Net v2 + `--erase-grow` + bối cảnh đề)** | **8,97%** | **18,99%** | **Giảm 38,7%** so với baseline (KTC95%: $[-6{,}44;\ -4{,}92]$ điểm), 66,6% trang có CER $< 5\%$ |
+| Dev (132 trang) | Baseline → không bối cảnh đề → **cấu hình cuối** | 13,37% → 7,23% → **5,63%** | 23,24% → 14,46% → **11,82%** | Tập dùng để chọn cấu hình |
+| Toàn bộ có nhãn (2.174 trang) | Baseline → không bối cảnh đề → **cấu hình cuối** | 14,12% → 7,32% → **7,16%** | 26,16% → 15,32% → **14,79%** | Gồm cả 1.524 trang `train` đã dùng để tinh chỉnh, chỉ để tham khảo |
 
-### 2. Đối chiếu các mô hình trên cùng tập Test (Unseen Writers)
+> **Cách đọc số 8,97%:** Bối cảnh đề ([`data/task_context_v1.yaml`](data/task_context_v1.yaml), không chứa đáp án) được LLM dựng lại từ bài làm của sinh viên ở dev/test vì không có đề gốc, nên 8,97% là ước lượng lạc quan cho trường hợp có sẵn đề thi. Khi không có đề, dùng mốc **9,40%**. Chênh lệch giữa hai mốc trên test là −0,43 điểm (KTC95%: $[-0{,}92;\ +0{,}09]$), chưa có ý nghĩa thống kê; trên dev là −1,60 điểm ($[-2{,}39;\ -0{,}84]$).
 
-| Mô hình / Hệ thống | Thiết lập | CER Test |
-| :--- | :--- | :---: |
-| **Gemma-4-31B-IT (QLoRA) + Pipeline v8** | Cấu hình cuối (`--strike-mode erase`) | **9,40%** |
-| Gemini 3.1 / 3.5 Flash-Lite | Chạy qua cùng phương pháp v8 | 10,76% – 11,75% |
-| OCRia-1 | Tinh chỉnh LoRA trên ảnh ô + dữ liệu gạch xóa & HME100K | 11,73% |
-| Qwen3-VL-8B | Tinh chỉnh LoRA trên ảnh ô + dữ liệu gạch xóa & HME100K | 13,65% |
+### 2. Đối chiếu các mô hình trên cùng tập Test (518 trang)
 
-> **Cập nhật mở rộng sau khi chốt số liệu luận văn (`a100_all_v1`, 30/11):** Khi kết hợp **U-Net v2 + `--erase-grow` + bối cảnh đề (`data/task_context_v1.yaml`)**, CER trên tập dev/test tiếp tục giảm: Gemma-4-31B-IT (`configs_1026/gemma-4-31b-it-v9-ctx.yaml`) đạt **5,63%** dev / **8,97%** test; OCRia-1 (đọc từng ô + `unet2_grow` + context) đạt **6,63%** dev; LightOnOCR-3-1B HR (`max_edge=2352` + `grow` + context) đạt **7,66%** dev.
+| Mô hình / Hệ thống | Thiết lập | CER không bối cảnh đề | CER có bối cảnh đề |
+| :--- | :--- | :---: | :---: |
+| **Gemma-4-31B-IT (QLoRA) + Pipeline v8** | Đọc cả trang | **9,40%** | **8,97%** |
+| Gemini 3.1 Flash-Lite | Chạy qua cùng phương pháp v8 | 10,76% | — |
+| Gemini 3.5 Flash-Lite | Chạy qua cùng phương pháp v8 | 11,75% | — |
+| OCRia-1 | LoRA, đọc từng ô | 11,73% | 11,20% |
+| Qwen3-VL-8B | LoRA, đọc từng ô | 13,65% | 12,07% |
+| LightOnOCR-3-1B HR | LoRA ở độ phân giải 2.352 px, đọc từng ô | 14,19% | 14,86% |
 
 ---
 
@@ -158,16 +161,19 @@ pytest
   ```bash
   python run_benchmark.py --config config.yaml
   ```
-- **Pipeline v8 cấu hình cuối (Giai đoạn 2, vLLM local/Colab hoặc Gemini API):**
+- **Pipeline v8 cấu hình cuối, CER test 8,97% (Giai đoạn 2, vLLM local/Colab):**
   ```bash
   python -X utf8 scripts/run_pipeline_v8.py \
-    --config configs_1026/gemma-4-31b-it-v8.yaml \
+    --config configs_1026/gemma-4-31b-it-v9-ctx.yaml \
     --openai-base http://localhost:8000/v1 \
     --dataset run1453 \
     --strike-mode erase \
-    --out results_1026_v8/v8_run \
+    --strike-ckpt models/strike_seg_unet_r18_v2.pt \
+    --erase-grow \
+    --out results_1026_v8/v9_ctx_run \
     --workers 64
   ```
+  Mốc không bối cảnh đề (9,40%): dùng `configs_1026/gemma-4-31b-it-v8.yaml`, bỏ `--strike-ckpt` và `--erase-grow`. Tập test nằm ở cả hai bộ dữ liệu, nên cần chạy thêm với `--dataset baigiai` (và `--out` khác) rồi gộp kết quả trước khi chấm.
 - **Mở Dashboard theo dõi nội bộ:**
   ```bash
   python scripts/progress_dashboard.py
